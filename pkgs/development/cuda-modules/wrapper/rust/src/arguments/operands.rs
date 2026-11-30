@@ -141,12 +141,11 @@ impl<'a> Operands<'a> {
 
     fn probe(&self, arguments: [&[u8]; 3]) -> io::Result<Vec<u8>> {
         // A probe needs its own stderr even when the caller closed theirs.
-        let vendor = self.tool.command_from([]);
-        let executable = Path::new(vendor.get_program());
+        let executable = self.tool.vendor();
         let mut log = anonymous_file(c"cuda-operand-probe")?;
         let mut command = Command::new(executable);
         command
-            .arg0(executable.with_file_name(self.tool.name()))
+            .arg0(self.tool.installed_path())
             .args(arguments.map(OsStr::from_bytes))
             .env("LC_ALL", "C")
             .env_remove("NVCC_PREPEND_FLAGS")

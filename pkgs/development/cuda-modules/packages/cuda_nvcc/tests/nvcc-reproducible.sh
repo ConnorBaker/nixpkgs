@@ -12,6 +12,15 @@ twice() {
 }
 twice kernel.o nvcc -arch="$arch" -c kernel.cu
 twice debug.o nvcc -arch="$arch" -g -c kernel.cu
+mkdir debug-first debug-second
+TMPDIR="$PWD/debug-first" nvcc -arch="$arch" -g -c kernel.cu -o keep.o
+mv keep.o first-keep.o
+TMPDIR="$PWD/debug-second" nvcc -arch="$arch" -g -c -DUNUSED=1 kernel.cu -o keep.o
+cmp first-keep.o keep.o
+TMPDIR="$PWD/debug-first" nvcc -arch="$arch" -g -c kernel.cu -o keep.o --dryrun 2> dryrun-keep.txt
+grep -F "$PWD/debug-first/nvcc-keep-" dryrun-keep.txt
+grep -F '/usr/src/.nvcc-keep' dryrun-keep.txt
+test -z "$(find debug-first debug-second -mindepth 1 -print -quit)"
 twice relocatable.o nvcc -arch="$arch" -rdc=true -c caller.cu
 # CMake compiles sources that are not named *.cu in this way.
 cp kernel.cu kernel.cpp

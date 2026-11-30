@@ -56,13 +56,7 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
     const STAGED_NAME: &'static CStr = c"cuda-options";
 
     fn next<'a>(&self, words: &'a [Argument]) -> io::Result<Group<'a, Self::Word<'a>>> {
-        let word = words[0].as_slice();
-        let (name, next) = match word.iter().position(|&byte| byte == b'=') {
-            Some(equal) => (&word[..equal], None),
-            None => (word, words.get(1).map(Vec::as_slice)),
-        };
-        let kind = (self.classify)(name, next)?;
-        option_group(words, |_| kind)
+        option_group(words, &self.classify)
     }
 
     fn decode(&self, contents: &[u8]) -> io::Result<Arguments> {
@@ -75,7 +69,7 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
 
     fn can_encode(&self, value: &[u8]) -> bool {
         // Escaped double quotes do not survive these options files.
-        !value.contains(&b'"')
+        !value.contains(&b'"') && !value.contains(&0)
     }
 }
 
@@ -131,7 +125,7 @@ pub(crate) fn rewrite_options_until(
         &mut InputFiles,
     ) -> io::Result<ControlFlow<(), Option<Argument>>>,
 ) -> io::Result<Option<PreparedArgs>> {
-    response::rewrite_required_until(
+    response::rewrite_until(
         args,
         Options {
             classify,

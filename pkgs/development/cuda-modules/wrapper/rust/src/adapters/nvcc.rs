@@ -13,7 +13,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Seek, Write};
 use std::ops::ControlFlow::{Break, Continue};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::path::{Path, PathBuf};
+use std::path::{Path, PathBuf, absolute};
 use std::process::Command;
 use std::{env, fs};
 
@@ -39,7 +39,7 @@ fn classify(operands: &Operands<'_>, name: &[u8], next: Option<&[u8]>) -> io::Re
 
 #[rustfmt::skip]
 const PASS_THROUGH: &[&[u8]] = &[
-    b"dryrun", b"version", b"V", b"h", b"help", b"E", b"preprocess",
+    b"version", b"V", b"h", b"help", b"E", b"preprocess",
     b"M", b"MM", b"generate-dependencies", b"generate-nonsystem-dependencies",
     b"clean", b"clean-targets", b"code-ls", b"list-gpu-code", b"arch-ls", b"list-gpu-arch",
 ];
@@ -59,6 +59,7 @@ struct Compilation {
     keep: bool,
     seed: bool,
     ptx: bool,
+    dry_run: bool,
 }
 
 impl Compilation {
@@ -81,6 +82,7 @@ impl Compilation {
             keep: true,
             seed: operands.requires(b"--frandom-seed"),
             ptx: false,
+            dry_run: false,
         };
         let mut explicit_language = false;
         let classify = |name: &[u8], next: Option<&[u8]>| classify(operands, name, next);
@@ -88,6 +90,10 @@ impl Compilation {
             let name = bare_option(arg.name);
             if PASS_THROUGH.contains(&name) {
                 return Break(());
+            }
+            if name == b"dryrun" {
+                build.dry_run = true;
+                return Continue(());
             }
             for word in arg.words {
                 build.scratch_id.push(word);
@@ -222,30 +228,43 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
         seed.push(mapped.as_deref().unwrap_or(source));
         prefix.push(format!("--frandom-seed=nvcc-{}", seed.finish()).into_bytes());
     }
-    let scratch = if build.keep {
+    let keep_path = if build.keep {
         let tmp = env::var_os("TMPDIR")
             .filter(|tmp| !tmp.is_empty())
             .unwrap_or_else(|| "/tmp".into());
-        ScratchDirectory::acquire_with_marker(
+        Some(absolute(
             PathBuf::from(tmp).join(format!("nvcc-keep-{}", build.scratch_id.finish())),
-            ".nix-cuda-wrapper",
-        )
+        )?)
     } else {
         None
     };
-    if let Some(scratch) = &scratch {
+    if let Some(path) = &keep_path {
         prefix.push(b"--keep".to_vec());
         let mut keep_dir = OsString::from("--keep-dir=");
-        keep_dir.push(scratch.path());
+        keep_dir.push(path);
         prefix.push(keep_dir.into_vec());
+
+        // The host compiler can record the generated source's directory in
+        // DWARF. Map only the directory owned by this invocation.
+        let mut map = OsString::from("-fdebug-prefix-map=");
+        map.push(path);
+        map.push("=/usr/src/.nvcc-keep");
+        prefix.push(b"-Xcompiler".to_vec());
+        prefix.push(map.into_vec());
     }
 
+    let mut command = nvcc_command(&tool, &prefix, backend);
+    if build.dry_run {
+        return Ok(tool.exec(command));
+    }
+    let scratch = keep_path
+        .map(|path| ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper"))
+        .transpose()?;
     let outputs = if build.ptx && !paths.is_empty() {
         build.ptx_outputs()?
     } else {
         Vec::new()
     };
-    let mut command = nvcc_command(&tool, &prefix, backend);
     let stdout =
         if build.ptx && !paths.is_empty() && build.output.as_deref().is_some_and(stdout_path) {
             let file = anonymous_file(c"nvcc-ptx-stdout")?;
