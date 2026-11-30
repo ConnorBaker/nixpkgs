@@ -144,7 +144,10 @@ in
     for i in $(seq 1000); do
       libdirs+=("-L$NIX_BUILD_TOP/a/directory/with/a/long/enough/name/to/make/the/command/line/long/$i")
     done
-    nvcc -arch="$arch" -rdc=true caller.cu answer.cu -L${cudadevrtDir} "''${libdirs[@]}" -o result --dryrun 2> dryrun.txt
+    if ! nvcc -arch="$arch" -rdc=true caller.cu answer.cu -L${cudadevrtDir} "''${libdirs[@]}" -o result --dryrun 2> dryrun.txt; then
+      tail -n 12 dryrun.txt | cut -c1-220 >&2
+      exit 1
+    fi
     ${lib.optionalString recordsCommandLine ''
       if ! grep -Eq 'nvlink"? "?-optf' dryrun.txt; then
         grep -F nvlink dryrun.txt | cut -c1-220 >&2
