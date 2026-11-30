@@ -27,7 +27,9 @@ same artifact functions in an application, dependency choices, and a runnable JI
   After `SIGKILL`, a later `nvcc` invocation can recover its scratch directory
   once any subprocesses holding the lock exit.
 - A compilation and its `--dryrun` use the same generated flags and scratch directory lease. The wrapper maps its
-  private keep directory to `/usr/src/.nvcc-keep` in the host compiler's debug information.
+  private keep directory to `/usr/src/.nvcc-keep` in the host compiler's debug information. When the directory
+  contains characters special to nvcc or the shell, the printed host command reconstructs the map's exact bytes
+  with POSIX `printf`.
 - Output adapters honor the last explicit `-o` or `--output-file`, including options files. The standalone PTX
   adapter also recognizes `nvcc`'s default output names. Edits run after the vendor succeeds, and informational calls
   such as `--version` skip editing. Binary metadata edits are fixed-width. Standalone PTX can change size.

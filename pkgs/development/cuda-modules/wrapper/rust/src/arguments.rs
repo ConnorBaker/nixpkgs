@@ -85,8 +85,7 @@ pub(crate) fn visit_options_until(
 pub fn last_output(args: &[Argument], free_form_operands: &[&[u8]]) -> io::Result<Option<PathBuf>> {
     let is_output = |name: &[u8]| matches!(name, b"-o" | b"--output-file");
     let mut output = None;
-    let mut query = false;
-    let _ = visit_options_until(
+    let query = visit_options_until(
         args,
         |name, _| {
             Ok(classify(name, |name| {
@@ -95,14 +94,16 @@ pub fn last_output(args: &[Argument], free_form_operands: &[&[u8]]) -> io::Resul
         },
         Quote::Discard,
         |arg| {
-            query |= informational(arg.name);
+            if informational(arg.name) {
+                return ControlFlow::Break(());
+            }
             if is_output(arg.name) {
                 output = Some(PathBuf::from(OsStr::from_bytes(arg.value)));
             }
             ControlFlow::Continue(())
         },
     )?;
-    Ok(if query { None } else { output })
+    Ok(if query.is_break() { None } else { output })
 }
 
 pub fn rewrite_options(

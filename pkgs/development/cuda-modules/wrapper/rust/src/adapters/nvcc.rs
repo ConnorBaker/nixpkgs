@@ -13,7 +13,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Seek, Write};
 use std::ops::ControlFlow::{Break, Continue};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::path::{Path, PathBuf, absolute};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
@@ -197,6 +197,33 @@ fn nvcc_command(tool: &Tool, prefix: &[Argument], backend: Option<&OsStr>) -> Co
     command
 }
 
+fn host_debug_map(keep: &Path) -> Argument {
+    let path = keep.as_os_str().as_bytes();
+    let literal = |byte: u8| byte.is_ascii_alphanumeric() || b"/ ._+-".contains(&byte);
+    let mut map = b"\"-fdebug-prefix-map=".to_vec();
+    let destination = b"=/usr/src/.nvcc-keep";
+    if path.iter().copied().all(literal) {
+        map.extend_from_slice(path);
+        map.extend_from_slice(destination);
+    } else {
+        // nvcc splits -Xcompiler lists, then builds a shell command. Only a
+        // fixed printf format reaches the shell. nvcc consumes one backslash
+        // from each octal escape. The destination keeps trailing newlines intact.
+        map.extend_from_slice(b"$(printf '");
+        for &byte in path {
+            if literal(byte) {
+                map.push(byte);
+            } else {
+                write!(map, "\\\\{byte:03o}").unwrap();
+            }
+        }
+        map.extend_from_slice(destination);
+        map.extend_from_slice(b"')");
+    }
+    map.push(b'"');
+    map
+}
+
 pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
     tool.use_installed_name();
     let (operands, options) = operand_file(&tool)?;
@@ -228,41 +255,24 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
         seed.push(mapped.as_deref().unwrap_or(source));
         prefix.push(format!("--frandom-seed=nvcc-{}", seed.finish()).into_bytes());
     }
-    let keep_path = if build.keep {
+    // nvcc can write response files while printing a long command, so dry
+    // runs use the same lease and cleanup as compilations.
+    let scratch = if build.keep {
         let tmp = env::var_os("TMPDIR")
             .filter(|tmp| !tmp.is_empty())
             .unwrap_or_else(|| "/tmp".into());
-        Some(absolute(
-            PathBuf::from(tmp).join(format!("nvcc-keep-{}", build.scratch_id.finish())),
-        )?)
+        let path = PathBuf::from(tmp).join(format!("nvcc-keep-{}", build.scratch_id.finish()));
+        let scratch = ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper")?;
+        prefix.push(b"--keep".to_vec());
+        let mut keep_dir = OsString::from("--keep-dir=");
+        keep_dir.push(scratch.path());
+        prefix.push(keep_dir.into_vec());
+        prefix.push(b"-Xcompiler".to_vec());
+        prefix.push(host_debug_map(scratch.path()));
+        Some(scratch)
     } else {
         None
     };
-    if let Some(path) = &keep_path {
-        prefix.push(b"--keep".to_vec());
-        let mut keep_dir = OsString::from("--keep-dir=");
-        keep_dir.push(path);
-        prefix.push(keep_dir.into_vec());
-
-        // nvcc splits the -Xcompiler list and emits the resulting words into
-        // host commands. Quote the map across both steps.
-        let mut map = b"\"-fdebug-prefix-map=".to_vec();
-        for &byte in path.as_os_str().as_bytes() {
-            if matches!(byte, b'"' | b'\\' | b'$' | b'`') {
-                map.push(b'\\');
-            }
-            map.push(byte);
-        }
-        map.extend_from_slice(b"=/usr/src/.nvcc-keep\"");
-        prefix.push(b"-Xcompiler".to_vec());
-        prefix.push(map);
-    }
-
-    // nvcc can write response files while printing a long command, so dry
-    // runs use the same lease and cleanup as compilations.
-    let scratch = keep_path
-        .map(|path| ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper"))
-        .transpose()?;
     let mut command = nvcc_command(&tool, &prefix, backend);
     let edit_ptx = !build.dry_run && build.ptx && !paths.is_empty();
     let outputs = if edit_ptx {

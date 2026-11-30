@@ -38,3 +38,13 @@ cmp wrapped.ld unwrapped.ld
 expectFailure "/dev/null is not a regular file" nvlink -ghls -o /dev/null
 
 nvlink --version
+# Once the wrapper sees a query, nvlink owns the diagnostics for later options.
+printf '%s\n' --version > query.optf
+query=(-optf query.optf -optf missing.optf)
+vendor_status=0
+(exec -a nvlink "$toolkit/bin/.nvlink-wrapped" "${query[@]}") > vendor.out 2> vendor.err || vendor_status=$?
+wrapper_status=0
+nvlink "${query[@]}" > wrapper.out 2> wrapper.err || wrapper_status=$?
+[[ $wrapper_status == "$vendor_status" ]]
+cmp vendor.out wrapper.out
+cmp vendor.err wrapper.err
