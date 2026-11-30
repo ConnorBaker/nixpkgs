@@ -253,13 +253,17 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
         prefix.push(map.into_vec());
     }
 
-    let mut command = nvcc_command(&tool, &prefix, backend);
-    if build.dry_run {
-        return Ok(tool.exec(command));
-    }
     let scratch = keep_path
         .map(|path| ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper"))
         .transpose()?;
+    let mut command = nvcc_command(&tool, &prefix, backend);
+    if build.dry_run {
+        // nvcc can write response files while printing a long command.
+        if scratch.is_some() {
+            return tool.run_then(command, scratch, || Ok(()));
+        }
+        return Ok(tool.exec(command));
+    }
     let outputs = if build.ptx && !paths.is_empty() {
         build.ptx_outputs()?
     } else {
