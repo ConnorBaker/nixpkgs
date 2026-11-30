@@ -32,12 +32,12 @@ expect "$(cat kept)" kept "an output nvlink didn't write"
 rm log
 FAKE=exit FAKE_STATUS=0 expectFailure "-o is missing its value" ./nvlink -o
 printf '%s' '-o "unterminated' > unterminated.optf
-FAKE=exit FAKE_STATUS=0 expectFailure "an options file ends in a backslash or a quotation" \
+FAKE=exit FAKE_STATUS=0 expectFailure 'response file "unterminated.optf": an options file ends in a backslash or a quotation' \
   ./nvlink -optf unterminated.optf
 printf '%s' '-optf self.optf' > self.optf
-FAKE=exit FAKE_STATUS=0 expectFailure "options files are nested too deeply" ./nvlink -optf self.optf
-FAKE=exit FAKE_STATUS=0 expectFailure "input file /dev/fd/" ./nvlink -optf <(echo -o result)
-FAKE=exit FAKE_STATUS=0 expectFailure "input file missing.optf is missing or not a regular file" \
+FAKE=exit FAKE_STATUS=0 expectFailure 'response file "self.optf": options files are nested too deeply' ./nvlink -optf self.optf
+FAKE=exit FAKE_STATUS=0 expectFailure 'response file "/dev/fd/' ./nvlink -optf <(echo -o result)
+FAKE=exit FAKE_STATUS=0 expectFailure 'response file "missing.optf":' \
   ./nvlink -optf missing.optf
 if [[ -e log ]]; then
   nixErrorLog "expected nvlink not to run"
