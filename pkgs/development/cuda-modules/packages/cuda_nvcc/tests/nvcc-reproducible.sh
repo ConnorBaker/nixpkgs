@@ -12,55 +12,37 @@ twice() {
 }
 twice kernel.o nvcc -arch="$arch" -c kernel.cu
 twice debug.o nvcc -arch="$arch" -g -c kernel.cu
-mkdir debug-first 'debug second' 'debug,host'
-TMPDIR="$PWD/debug-first" nvcc -v -arch="$arch" -g -c kernel.cu -o keep.o 2> compile-keep.txt
+mkdir debug-first 'debug second'
+TMPDIR="$PWD/debug-first" nvcc -arch="$arch" -g -c kernel.cu -o keep.o
 mv keep.o first-keep.o
 TMPDIR='debug second' nvcc -arch="$arch" -g -c -DUNUSED=1 kernel.cu -o keep.o
 cmp first-keep.o keep.o
-TMPDIR="$PWD/debug-first" nvcc -v -arch="$arch" -g -c kernel.cu -o keep.o --dryrun 2> dryrun-keep.txt
-for plan in compile-keep.txt dryrun-keep.txt; do
-  grep -Eo -- '-fdebug-prefix-map=[^ ]+/nvcc-keep-[0-9a-f]+=/usr/src/\.nvcc-keep' "$plan" | sort -u > "$plan.map"
-  test -s "$plan.map"
-done
-cmp compile-keep.txt.map dryrun-keep.txt.map
-printf 'int host() { return 42; }\n' > host.cpp
-TMPDIR="$PWD/debug,host" nvcc -arch="$arch" -g -c host.cpp -o host.o
-test -z "$(find debug-first 'debug second' 'debug,host' -mindepth 1 -print -quit)"
 
-# Observe the complete argument at the host compiler, then execute the host
-# command printed by --dryrun. A path can contain shell syntax and multibyte characters.
+# Put a source location under the chosen keep path in the host's line table.
+# Its directory in DWARF proves that the compiler received the exact source prefix.
 odd="$PWD/"$'quote"\'$(touch map-evaluated),%\\é'
-mkdir "$odd" host-compiler
-export realHostCxx
-realHostCxx=$(type -P g++)
-cat > host-compiler/g++ <<'EOF'
-#!/bin/sh
-for arg do
-  case "$arg" in
-    "-fdebug-prefix-map=$TMPDIR/nvcc-keep-"????????????????"=/usr/src/.nvcc-keep")
-      printf '%s\n' "$arg" > "$mapLog" ;;
-  esac
-done
-exec "$realHostCxx" "$@"
-EOF
-chmod +x host-compiler/g++
-host=(nvcc -ccbin "$PWD/host-compiler/g++" -arch="$arch" -g -c host.cpp -o host.o)
-TMPDIR="$odd" mapLog="$PWD/compiled.map" "${host[@]}"
-test -s compiled.map
-mv host.o compiled.o
+mkdir "$odd"
+touch host.cpp
+host=(nvcc -arch="$arch" -g -c host.cpp -o host.o)
 TMPDIR="$odd" "${host[@]}" --dryrun 2> host.plan
-LC_ALL=C awk '/^#\$ / && /-fdebug-prefix-map=/ && /host\.cpp/ { print substr($0, 4) }' host.plan > host-command.sh
-test -s host-command.sh
-TMPDIR="$odd" mapLog="$PWD/replayed.map" sh host-command.sh
-cmp compiled.map replayed.map
+name=$(LC_ALL=C grep -Eo 'nvcc-keep-[0-9a-f]{16}' host.plan | sort -u)
+location="$odd/$name/generated.cpp"
+location=${location//\\/\\\\}
+printf '#line 1 "%s"\nint host() { return 42; }\n' "${location//\"/\\\"}" > host.cpp
+TMPDIR="$odd" "${host[@]}"
+readelf --debug-dump=rawline --wide host.o > host.lines
+grep -Eq '[[:space:]]/usr/src/\.nvcc-keep$' host.lines
+mv host.o compiled.o
+LC_ALL=C awk '/^#\$ / && /host\.cpp/ && /-fdebug-prefix-map=/ { print substr($0, 4) }' host.plan | TMPDIR="$odd" sh
 cmp compiled.o host.o
 test ! -e map-evaluated
-test -z "$(find "$odd" -mindepth 1 -print -quit)"
+test -z "$(find debug-first 'debug second' "$odd" -mindepth 1 -print -quit)"
 
 env -u TMPDIR nvcc --dryrun -arch="$arch" -g -c host.cpp -o host.o 2> default.plan
 grep -Fq -- '-fdebug-prefix-map=/tmp/nvcc-keep-' default.plan
 nvcc --dryrun --keep-dir debug-first -arch="$arch" -g -c host.cpp -o host.o 2> caller.plan
 if grep -Fq -- '=/usr/src/.nvcc-keep' caller.plan; then exit 1; fi
+
 twice relocatable.o nvcc -arch="$arch" -rdc=true -c caller.cu
 # CMake compiles sources that are not named *.cu in this way.
 cp kernel.cu kernel.cpp
