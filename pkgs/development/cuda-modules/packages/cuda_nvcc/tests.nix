@@ -154,6 +154,8 @@ in
         exit 1
       fi
     ''}
+    checkScratchCleanup
+    test ! -e result
     nvcc -arch="$arch" -rdc=true caller.cu answer.cu -L${cudadevrtDir} "''${libdirs[@]}" -o result
     checkNotes result
   '';

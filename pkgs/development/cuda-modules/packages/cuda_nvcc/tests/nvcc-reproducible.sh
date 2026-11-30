@@ -12,15 +12,20 @@ twice() {
 }
 twice kernel.o nvcc -arch="$arch" -c kernel.cu
 twice debug.o nvcc -arch="$arch" -g -c kernel.cu
-mkdir debug-first debug-second
-TMPDIR="$PWD/debug-first" nvcc -arch="$arch" -g -c kernel.cu -o keep.o
+mkdir debug-first 'debug second' 'debug,host'
+TMPDIR="$PWD/debug-first" nvcc -v -arch="$arch" -g -c kernel.cu -o keep.o 2> compile-keep.txt
 mv keep.o first-keep.o
-TMPDIR="$PWD/debug-second" nvcc -arch="$arch" -g -c -DUNUSED=1 kernel.cu -o keep.o
+TMPDIR="$PWD/debug second" nvcc -arch="$arch" -g -c -DUNUSED=1 kernel.cu -o keep.o
 cmp first-keep.o keep.o
-TMPDIR="$PWD/debug-first" nvcc -arch="$arch" -g -c kernel.cu -o keep.o --dryrun 2> dryrun-keep.txt
-grep -F "$PWD/debug-first/nvcc-keep-" dryrun-keep.txt
-grep -F '/usr/src/.nvcc-keep' dryrun-keep.txt
-test -z "$(find debug-first debug-second -mindepth 1 -print -quit)"
+TMPDIR="$PWD/debug-first" nvcc -v -arch="$arch" -g -c kernel.cu -o keep.o --dryrun 2> dryrun-keep.txt
+for plan in compile-keep.txt dryrun-keep.txt; do
+  grep -Eo -- '-fdebug-prefix-map=[^ ]+/nvcc-keep-[0-9a-f]+=/usr/src/\.nvcc-keep' "$plan" | sort -u > "$plan.map"
+  test -s "$plan.map"
+done
+cmp compile-keep.txt.map dryrun-keep.txt.map
+printf 'int host() { return 42; }\n' > host.cpp
+TMPDIR="$PWD/debug,host" nvcc -arch="$arch" -g -c host.cpp -o host.o
+test -z "$(find debug-first 'debug second' 'debug,host' -mindepth 1 -print -quit)"
 twice relocatable.o nvcc -arch="$arch" -rdc=true -c caller.cu
 # CMake compiles sources that are not named *.cu in this way.
 cp kernel.cu kernel.cpp

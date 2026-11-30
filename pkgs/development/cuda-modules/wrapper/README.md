@@ -15,16 +15,19 @@ same artifact functions in an application, dependency choices, and a runnable JI
   The vendor inherits closed standard descriptors and the caller's `SIGCHLD` and `SIGPIPE` dispositions.
 - Input adapters preserve argument order and explicit settings within each tool's policy. For `ptxas` and
   `fatbinary`, a changed options file is replayed at the same position through an anonymous file descriptor.
-  Nested files retain their boundaries, and large operands stay in files. When normalization is active,
-  unreadable options files and unrepresentable replacements produce an error.
+  Nested files retain their boundaries, and large operands stay in files. A failed inspection or rewrite reports
+  the options file that caused the error.
 - When an adapter needs to wait, the vendor's error exit or termination signal takes precedence over artifact edits.
   Each shim supervises its direct child. The vendor can start threads and subprocesses, and a build system can launch
   multiple shims in parallel.
-  In a background build the wrapper forwards catchable cancellation signals to the vendor's process group.
-  In the foreground, terminal signals reach the shared group directly. The wrapper forwards signals sent to its
-  own PID to the immediate tool. A signal sent explicitly to the shared foreground group can reach the tool twice.
+  Without a terminal job the wrapper forwards catchable signals to the vendor's process group. Foreground jobs and
+  jobs with a standard stream attached to the controlling terminal share the caller's group, so shell job control
+  can resume them. The wrapper forwards signals sent to its own PID to the immediate tool in that group. A signal
+  sent explicitly to the shared group can reach the tool twice.
   After `SIGKILL`, a later `nvcc` invocation can recover its scratch directory
   once any subprocesses holding the lock exit.
+- A compilation and its `--dryrun` use the same generated flags and scratch directory lease. The wrapper maps its
+  private keep directory to `/usr/src/.nvcc-keep` in the host compiler's debug information.
 - Output adapters honor the last explicit `-o` or `--output-file`, including options files. The standalone PTX
   adapter also recognizes `nvcc`'s default output names. Edits run after the vendor succeeds, and informational calls
   such as `--version` skip editing. Binary metadata edits are fixed-width. Standalone PTX can change size.
@@ -73,7 +76,7 @@ help and parser differences.
 - [`files`](https://github.com/ConnorBaker/tool-wrapper/blob/7366fc4dc4b175d99cff84341bca7af4defb6387/src/files.rs) provides anonymous inputs and bounded access to artifact bytes. `GeneratedFile`
   checks that the vendor rewrote the intended file. `Artifact::Bytes` gives in-process compiler and linker
   results the same interface.
-- [`artifact`](./rust/src/artifact.rs) edits named ELF64 sections and normalizes regular `ar` member timestamps and ownership
+- [`artifact`](./rust/src/artifact.rs) edits named ELF64 sections and normalizes regular and thin `ar` member timestamps and ownership
   while preserving offsets. `nvlink` blanks candidate store hashes in `.note.nv.tkinfo` and rejects non-ELF
   outputs with candidates using a bounded, read-only scan.
 - [`path_prefix_map`](https://github.com/ConnorBaker/tool-wrapper/blob/7366fc4dc4b175d99cff84341bca7af4defb6387/src/path_prefix_map.rs) parses and applies `BUILD_PATH_PREFIX_MAP`.

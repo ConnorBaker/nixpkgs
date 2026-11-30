@@ -244,39 +244,39 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
         keep_dir.push(path);
         prefix.push(keep_dir.into_vec());
 
-        // The host compiler can record the generated source's directory in
-        // DWARF. Map only the directory owned by this invocation.
-        let mut map = OsString::from("-fdebug-prefix-map=");
-        map.push(path);
-        map.push("=/usr/src/.nvcc-keep");
+        // nvcc splits the -Xcompiler list and emits the resulting words into
+        // host commands. Quote the map across both steps.
+        let mut map = b"\"-fdebug-prefix-map=".to_vec();
+        for &byte in path.as_os_str().as_bytes() {
+            if matches!(byte, b'"' | b'\\' | b'$' | b'`') {
+                map.push(b'\\');
+            }
+            map.push(byte);
+        }
+        map.extend_from_slice(b"=/usr/src/.nvcc-keep\"");
         prefix.push(b"-Xcompiler".to_vec());
-        prefix.push(map.into_vec());
+        prefix.push(map);
     }
 
+    // nvcc can write response files while printing a long command, so dry
+    // runs use the same lease and cleanup as compilations.
     let scratch = keep_path
         .map(|path| ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper"))
         .transpose()?;
     let mut command = nvcc_command(&tool, &prefix, backend);
-    if build.dry_run {
-        // nvcc can write response files while printing a long command.
-        if scratch.is_some() {
-            return tool.run_then(command, scratch, || Ok(()));
-        }
-        return Ok(tool.exec(command));
-    }
-    let outputs = if build.ptx && !paths.is_empty() {
+    let edit_ptx = !build.dry_run && build.ptx && !paths.is_empty();
+    let outputs = if edit_ptx {
         build.ptx_outputs()?
     } else {
         Vec::new()
     };
-    let stdout =
-        if build.ptx && !paths.is_empty() && build.output.as_deref().is_some_and(stdout_path) {
-            let file = anonymous_file(c"nvcc-ptx-stdout")?;
-            command.stdout(file.try_clone()?);
-            Some(file)
-        } else {
-            None
-        };
+    let stdout = if edit_ptx && build.output.as_deref().is_some_and(stdout_path) {
+        let file = anonymous_file(c"nvcc-ptx-stdout")?;
+        command.stdout(file.try_clone()?);
+        Some(file)
+    } else {
+        None
+    };
     if scratch.is_none() && outputs.is_empty() && stdout.is_none() {
         return Ok(tool.exec(command));
     }
