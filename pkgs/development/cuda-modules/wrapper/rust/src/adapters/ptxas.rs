@@ -41,27 +41,30 @@ pub fn ptxas(tool: Tool) -> io::Result<i32> {
                 input_error = None;
                 return Ok(Break(()));
             }
-            if matches!(arg.name, b"-ias" | b"--input-as-string") {
-                return Ok(Continue(normalize_source_info(
-                    arg.value, &paths, timestamps,
-                )?));
-            }
-            if arg.value == b"-" && arg.kind == Kind::Plain {
-                // Defer reading until we know the operation consumes input.
-                let (path, file) = files.reserve(c"cuda-ptx-stdin")?;
-                stdin.get_or_insert(file);
-                return Ok(Continue(Some(path)));
-            }
-            if arg.kind == Kind::Plain && !arg.value.starts_with(b"-") {
-                match rewritten_input(files, arg.value, &paths, timestamps) {
-                    Ok(replacement) => return Ok(Continue(replacement)),
-                    Err(error) => {
-                        // A later informational flag can make input files irrelevant.
-                        input_error.get_or_insert(error);
-                    }
+            let replacement = if matches!(arg.name, b"-ias" | b"--input-as-string") {
+                normalize_source_info(arg.value, &paths, timestamps)
+            } else if arg.kind != Kind::Plain {
+                Ok(None)
+            } else if arg.value == b"-" && stdin.is_none() {
+                // The wrapper consumes stdin once. Any later '-' is left for
+                // the vendor to read EOF from the original descriptor.
+                files.reserve(c"cuda-ptx-stdin").map(|(path, file)| {
+                    stdin = Some(file);
+                    Some(path)
+                })
+            } else if !arg.value.starts_with(b"-") {
+                rewritten_input(files, arg.value, &paths, timestamps)
+            } else {
+                Ok(None)
+            };
+            match replacement {
+                Ok(replacement) => Ok(Continue(replacement)),
+                Err(error) => {
+                    // A later informational flag can make all input edits irrelevant.
+                    input_error.get_or_insert(error);
+                    Ok(Continue(None))
                 }
             }
-            Ok(Continue(None))
         },
     )?;
     if let Some(error) = input_error {

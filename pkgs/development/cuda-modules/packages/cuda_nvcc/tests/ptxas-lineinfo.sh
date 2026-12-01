@@ -62,8 +62,27 @@ BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas -arch=sm_80 -l
 readelf --debug-dump=rawline backslash.cubin | grep -F '/usr/src/cuda-test/nested'
 BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas -arch=sm_80 -lineinfo - -o stdin.cubin < backslash.ptx
 cmp backslash.cubin stdin.cubin
+for assembler in "$vendor" ptxas; do
+  if BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" "$assembler" -arch=sm_80 - - -o repeated-stdin.cubin < input.ptx 2> repeated-stdin.err; then
+    nixErrorLog "expected the second stdin operand to receive EOF"
+    exit 1
+  fi
+  grep -F 'Missing .version directive' repeated-stdin.err
+done
+
 BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas missing.ptx --help > help.txt
 grep -F -- '--generate-line-info' help.txt
+
+# A quote in the mapped filename cannot be written back into inline PTX.
+unrepresentable="/usr/src/\"cuda-test=$PWD/source tree"
+inline="--input-as-string=$(<input.ptx)"
+BUILD_PATH_PREFIX_MAP="$unrepresentable" ptxas "$inline" --help > inline-help.txt
+cmp help.txt inline-help.txt
+if BUILD_PATH_PREFIX_MAP="$unrepresentable" ptxas -arch=sm_80 "$inline" -o inline.cubin 2> inline.err; then
+  nixErrorLog "expected the inline PTX rewrite to fail when assembling"
+  exit 1
+fi
+grep -F 'cannot represent a double quote in a PTX filename' inline.err
 
 # Nonzero timestamps explicitly set by the PTX generator carry through.
 sed 's/test\.cu"$/test.cu", 12345, 42/' input.ptx > explicit.ptx
