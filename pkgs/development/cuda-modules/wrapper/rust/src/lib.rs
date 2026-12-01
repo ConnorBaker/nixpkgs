@@ -11,8 +11,9 @@ pub use tool_wrapper::path_prefix_map;
 #[cfg(feature = "wrapper")]
 pub use tool_wrapper::{files, process, scratch, wrap_tool};
 
-fn space(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\r' | b'\n' | 0x0b | 0x0c)
+/// A replacement for an artifact or argument only when the mapped bytes differ.
+fn changed_path(paths: &path_prefix_map::PathPrefixMap, path: &[u8]) -> Option<Vec<u8>> {
+    paths.remap(path).filter(|mapped| mapped != path)
 }
 
 #[cfg(test)]

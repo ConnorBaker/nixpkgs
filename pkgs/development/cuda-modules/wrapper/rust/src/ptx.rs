@@ -1,7 +1,7 @@
+use crate::changed_path;
 #[cfg(feature = "wrapper")]
 use crate::files::{InputFiles, read_regular};
 use crate::path_prefix_map::PathPrefixMap;
-use crate::space;
 use std::io;
 #[cfg(feature = "wrapper")]
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
@@ -37,7 +37,7 @@ fn token<'a>(input: &mut &'a [u8]) -> &'a [u8] {
                 let end = memchr::memmem::find(tail, b"*/");
                 *input = &input[end.map_or(size, |index| index + 4)..];
             }
-            [byte, tail @ ..] if space(*byte) => *input = tail,
+            [b' ' | b'\t'..=b'\r', tail @ ..] => *input = tail,
             _ => break,
         }
     }
@@ -53,9 +53,7 @@ fn token<'a>(input: &mut &'a [u8]) -> &'a [u8] {
     } else {
         1
     };
-    let (word, rest) = input.split_at(size);
-    *input = rest;
-    word
+    input.split_off(..size).expect("token within the PTX input")
 }
 
 pub fn normalize_source_info(
@@ -64,7 +62,7 @@ pub fn normalize_source_info(
     normalize_timestamp: bool,
 ) -> io::Result<Option<Vec<u8>>> {
     let mut input = ptx;
-    if token(&mut input) != b".version" {
+    if (!normalize_timestamp && paths.is_empty()) || token(&mut input) != b".version" {
         return Ok(None);
     }
     let mut edits = ByteEdits::new(ptx);
@@ -81,37 +79,32 @@ pub fn normalize_source_info(
             continue;
         }
 
-        let mapped = paths.remap(path);
-        let mut following = input;
-        let add_timestamp = normalize_timestamp && token(&mut following) != b",";
-        let mut timestamp = None;
-        if normalize_timestamp && !add_timestamp {
-            let value = token(&mut following);
-            if integer_literal(value) == Some(0) && token(&mut following) == b"," {
-                timestamp = ptx.subslice_range(value);
-            }
-        }
-        if mapped.is_none() && !add_timestamp && timestamp.is_none() {
-            continue;
-        }
         let filename = ptx
             .subslice_range(spelling)
             .expect("filename from the PTX input");
-        let end = filename.end;
-        if let Some(mapped) = mapped {
+        if let Some(mapped) = changed_path(paths, path) {
             if mapped.contains(&b'"') {
                 return Err(io::Error::other(
                     "cannot represent a double quote in a PTX filename",
                 ));
             }
-            edits.replace(filename.start + 1..end - 1, &mapped);
+            edits.replace(filename.start + 1..filename.end - 1, &mapped);
         }
         // A nonzero timestamp tells ptxas to use both fields as written.
-        if add_timestamp {
-            edits.replace(end..end, b", 1, 0");
+        if !normalize_timestamp {
+            continue;
         }
-        if let Some(timestamp) = timestamp {
-            edits.replace(timestamp, b"1");
+        let mut following = input;
+        if token(&mut following) != b"," {
+            edits.replace(filename.end..filename.end, b", 1, 0");
+        } else {
+            let value = token(&mut following);
+            if integer_literal(value) == Some(0) && token(&mut following) == b"," {
+                let timestamp = ptx
+                    .subslice_range(value)
+                    .expect("timestamp from the PTX input");
+                edits.replace(timestamp, b"1");
+            }
         }
     }
     Ok(edits.finish())

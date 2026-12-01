@@ -24,8 +24,9 @@ pub(crate) fn operand_file(tool: &Tool) -> io::Result<(&Path, &[Argument])> {
 
 pub(crate) struct Operands<'a> {
     tool: &'a Tool,
-    documented: HashMap<&'a [u8], bool>,
-    discovered: RefCell<HashMap<(Argument, bool), Kind>>,
+    documented: HashMap<&'a [u8], Kind>,
+    // A non-switch word may be consumed by an option that leaves a switch alone.
+    discovered: [RefCell<HashMap<Argument, Kind>>; 2],
 }
 
 impl<'a> Operands<'a> {
@@ -33,42 +34,39 @@ impl<'a> Operands<'a> {
         let documented = table
             .split(u8::is_ascii_whitespace)
             .filter_map(|line| match line {
-                [b'1', name @ ..] => Some((name, true)),
-                [b'0', name @ ..] => Some((name, false)),
+                [b'1', name @ ..] => Some((name, Kind::Operand)),
+                [b'0', name @ ..] => Some((name, Kind::Plain)),
                 _ => None,
             })
             .collect();
         Self {
             tool,
             documented,
-            discovered: RefCell::default(),
+            discovered: Default::default(),
         }
     }
 
     pub(crate) fn requires(&self, name: &[u8]) -> bool {
-        self.documented.get(name) == Some(&true)
+        self.documented.get(name) == Some(&Kind::Operand)
     }
 
     pub(crate) fn classify(&self, name: &[u8], next: Option<&[u8]>) -> io::Result<Kind> {
         if matches!(name, b"-optf" | b"--options-file") {
             return Ok(OPTIONS_FILE);
         }
-        if let Some(required) = self.documented.get(name) {
-            return Ok(if *required {
-                Kind::Operand
-            } else {
-                Kind::Plain
-            });
+        if let Some(&kind) = self.documented.get(name) {
+            return Ok(kind);
         }
         let Some(next) = next.filter(|_| name.starts_with(b"-") && name != b"-") else {
             return Ok(Kind::Plain);
         };
-        let key = (name.to_vec(), next.starts_with(b"-"));
-        if let Some(kind) = self.discovered.borrow().get(&key) {
-            return Ok(*kind);
+        let next_is_flag = next.starts_with(b"-");
+        let cache = &self.discovered[usize::from(next_is_flag)];
+        if let Some(&kind) = cache.borrow().get(name) {
+            return Ok(kind);
         }
-        let kind = self.discover(name, key.1)?;
-        self.discovered.borrow_mut().insert(key, kind);
+        let kind = self.discover(name, next_is_flag)?;
+        cache.borrow_mut().insert(name.to_vec(), kind);
         Ok(kind)
     }
 

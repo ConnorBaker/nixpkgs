@@ -1,5 +1,6 @@
 use crate::{
     arguments::{Kind, rewrite_options},
+    changed_path,
     files::mapped_working_directory,
     path_prefix_map::PathPrefixMap,
 };
@@ -22,7 +23,7 @@ pub fn frontend(tool: Tool) -> io::Result<i32> {
         },
         |arg, _| {
             Ok((arg.kind == Kind::Operand)
-                .then(|| paths.remap(arg.value))
+                .then(|| changed_path(&paths, arg.value))
                 .flatten())
         },
     )?;

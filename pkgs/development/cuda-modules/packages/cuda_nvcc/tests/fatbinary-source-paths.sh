@@ -18,3 +18,9 @@ printf '%s\n' '-optf identifier.optf --image3=kind=ptx,sm=80,file=input.ptx' > f
 BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD" fatbinary -64 -optf fatbinary.optf --create=large.fatbin
 cuobjdump -ptx large.fatbin > large.ptx
 grep -q -F 'identifier = /usr/src/cuda-test/xxxxxxxx' large.ptx
+
+# An identity map passes the original options file to the vendor.
+cp "$toolkit/bin/fatbinary" ./fatbinary
+printf '%s\n' "#!$BASH" '[[ $# == 2 && $1 == -optf && $2 == fatbinary.optf ]]' > .fatbinary-wrapped
+chmod +x .fatbinary-wrapped
+BUILD_PATH_PREFIX_MAP="$PWD=$PWD" ./fatbinary -optf fatbinary.optf

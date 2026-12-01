@@ -8,6 +8,7 @@ const OPERANDS: &[&[u8]] = &[
 
 use crate::{
     arguments::{classify, rewrite_options},
+    changed_path,
     files::InputFiles,
     path_prefix_map::PathPrefixMap,
     ptx::rewritten_input,
@@ -48,7 +49,7 @@ pub fn fatbinary(tool: Tool) -> io::Result<i32> {
         &tool.args,
         |name| classify(name, |name| OPERANDS.contains(&name)),
         |arg, files| match arg.name {
-            b"-ident" | b"--ident" => Ok(paths.remap(arg.value)),
+            b"-ident" | b"--ident" => Ok(changed_path(&paths, arg.value)),
             b"-image2" | b"--image2" | b"-image3" | b"--image3" => {
                 remap_image(arg.value, &paths, files)
             }
