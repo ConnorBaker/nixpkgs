@@ -75,8 +75,8 @@ help and parser differences.
   `wrap_tool!(None, adapter)` selects the vendor tool using the installed filename.
 - [`scratch`](https://github.com/ConnorBaker/tool-wrapper/blob/7366fc4dc4b175d99cff84341bca7af4defb6387/src/scratch.rs) provides stable identifiers and locked scratch directories. Pass the
   directory lease to `Tool::run` so the compiler can hold the lock across `exec`.
-- [`files`](https://github.com/ConnorBaker/tool-wrapper/blob/7366fc4dc4b175d99cff84341bca7af4defb6387/src/files.rs) provides anonymous inputs and bounded access to artifact bytes. `GeneratedFile`
-  checks that the vendor rewrote the intended file. `Artifact::Bytes` gives in-process compiler and linker
+- [`files`](https://github.com/ConnorBaker/tool-wrapper/blob/c9bda8918a0558cb6ce68edbe137fa4390275fdc/src/files.rs) stages rewritten `ptxas` and `fatbinary` inputs and verifies fresh `nvcc` PTX outputs before editing.
+  Both helpers propagate errors from the PTX editor. `Artifact::Bytes` gives in-process compiler and linker
   results the same interface.
 - [`artifact`](./rust/src/artifact.rs) edits named ELF64 sections and normalizes regular and thin `ar` member timestamps and ownership
   while preserving offsets. `nvlink` blanks candidate store hashes in `.note.nv.tkinfo` and rejects non-ELF

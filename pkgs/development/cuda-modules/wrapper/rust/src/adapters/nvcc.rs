@@ -285,9 +285,7 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
     }
     tool.run_then(command, scratch, || {
         for output in outputs {
-            output.edit("nvcc", |artifact| {
-                artifact.rewrite(|ptx| normalize_source_info(ptx, &paths, false))
-            })?;
+            output.rewrite_text("nvcc", |ptx| normalize_source_info(ptx, &paths, false))?;
         }
         if let Some(mut file) = stdout {
             let mut ptx = Vec::new();

@@ -1,6 +1,6 @@
 use crate::changed_path;
 #[cfg(feature = "wrapper")]
-use crate::files::{InputFiles, read_regular};
+use crate::files::InputFiles;
 use crate::path_prefix_map::PathPrefixMap;
 use std::io;
 #[cfg(feature = "wrapper")]
@@ -117,9 +117,7 @@ pub fn rewritten_input(
     paths: &PathPrefixMap,
     normalize_timestamp: bool,
 ) -> io::Result<Option<Vec<u8>>> {
-    let mut remaining = usize::MAX;
-    let contents = read_regular(OsStr::from_bytes(path), &mut remaining)?;
-    normalize_source_info(&contents, paths, normalize_timestamp)?
-        .map(|contents| files.stage(c"cuda-ptx-input", &contents))
-        .transpose()
+    files.stage_rewrite(c"cuda-ptx-input", OsStr::from_bytes(path), |contents| {
+        normalize_source_info(contents, paths, normalize_timestamp)
+    })
 }
