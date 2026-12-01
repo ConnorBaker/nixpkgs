@@ -140,23 +140,22 @@ in
   # nvcc passes long command lines to nvlink in an options file, which names the output (CUDA 12.8 and newer; CUDA 12.6
   # passes them directly).
   nvcc-options-file = mkTest "nvcc-options-file" ''
-    libdirs=()
-    for i in $(seq 1000); do
-      libdirs+=("-L$NIX_BUILD_TOP/a/directory/with/a/long/enough/name/to/make/the/command/line/long/$i")
+    link=(nvcc -arch="$arch" -rdc=true caller.cu answer.cu -L${cudadevrtDir})
+    for i in {1..1000}; do
+      link+=("-L$NIX_BUILD_TOP/a/directory/with/a/long/enough/name/to/make/the/command/line/long/$i")
     done
-    if ! nvcc -arch="$arch" -rdc=true caller.cu answer.cu -L${cudadevrtDir} "''${libdirs[@]}" -o result --dryrun 2> dryrun.txt; then
+    link+=(-o result)
+    if ! "''${link[@]}" --dryrun 2> dryrun.txt; then
       tail -n 12 dryrun.txt | cut -c1-220 >&2
       exit 1
     fi
-    ${lib.optionalString recordsCommandLine ''
-      if ! grep -Eq 'nvlink"? "?-optf' dryrun.txt; then
-        grep -F nvlink dryrun.txt | cut -c1-220 >&2
-        exit 1
-      fi
-    ''}
+    if "$recordsCommandLine" && ! grep -Eq 'nvlink"? "?-optf' dryrun.txt; then
+      grep -F nvlink dryrun.txt | cut -c1-220 >&2
+      exit 1
+    fi
     checkScratchCleanup
     test ! -e result
-    nvcc -arch="$arch" -rdc=true caller.cu answer.cu -L${cudadevrtDir} "''${libdirs[@]}" -o result
+    "''${link[@]}"
     checkNotes result
   '';
 

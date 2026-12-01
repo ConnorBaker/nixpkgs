@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Read, Seek, Write};
 use std::ops::ControlFlow::{Break, Continue};
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
@@ -52,7 +52,7 @@ fn flags(name: &str) -> io::Result<Arguments> {
 }
 
 struct Compilation {
-    sources: Arguments,
+    sources: Vec<PathBuf>,
     scratch_id: StableId,
     output: Option<PathBuf>,
     output_directory: PathBuf,
@@ -109,7 +109,7 @@ impl Compilation {
                 b"frandom-seed" => build.seed = false,
                 b"ptx" => build.ptx = true,
                 b"" if !arg.value.is_empty() && !arg.value.starts_with(b"-") => {
-                    build.sources.push(arg.value.to_vec())
+                    build.sources.push(path())
                 }
                 _ => {}
             }
@@ -122,8 +122,7 @@ impl Compilation {
         const SOURCE_EXTENSIONS: &[&[u8]] =
             &[b"cu", b"c", b"cc", b"cxx", b"cpp", b"c++", b"C", b"CPP"];
         if !explicit_language {
-            build.sources.retain(|source| {
-                let path = Path::new(OsStr::from_bytes(source));
+            build.sources.retain(|path| {
                 SOURCE_EXTENSIONS.contains(&path.extension().unwrap_or_default().as_bytes())
             });
         }
@@ -131,7 +130,7 @@ impl Compilation {
         build.keep &= build
             .sources
             .iter()
-            .all(|source| stems.insert(Path::new(OsStr::from_bytes(source)).file_stem()));
+            .all(|source| stems.insert(source.file_stem()));
         // NVCC accepts one seed per invocation and requires distinct seeds
         // for different translation units.
         build.seed &= build.sources.len() == 1;
@@ -144,9 +143,7 @@ impl Compilation {
             paths.push(output.clone());
         } else {
             for source in &self.sources {
-                let name = Path::new(OsStr::from_bytes(source))
-                    .file_name()
-                    .unwrap_or_default();
+                let name = source.file_name().unwrap_or_default();
                 let path = self
                     .output_directory
                     .join(Path::new(name).with_extension("ptx"));
@@ -243,16 +240,14 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
     let mut prefix = Vec::new();
     if build.seed {
         let source = &build.sources[0];
-        let mapped = paths.remap(cwd.join(OsStr::from_bytes(source)).as_os_str().as_bytes());
+        let mapped = paths.remap(cwd.join(source).as_os_str().as_bytes());
         let cwd = cwd.as_os_str().as_bytes();
-        let mapped_directory = paths.remap(cwd);
-        let directory = if mapped.is_some() {
-            b""
+        let mut seed = if mapped.is_some() {
+            StableId::new(b"")
         } else {
-            mapped_directory.as_deref().unwrap_or(cwd)
+            StableId::new(paths.remap(cwd).as_deref().unwrap_or(cwd))
         };
-        let mut seed = StableId::new(directory);
-        seed.push(mapped.as_deref().unwrap_or(source));
+        seed.push(mapped.as_deref().unwrap_or(source.as_os_str().as_bytes()));
         prefix.push(format!("--frandom-seed=nvcc-{}", seed.finish()).into_bytes());
     }
     // nvcc can write response files while printing a long command, so dry
@@ -264,9 +259,7 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
         let path = PathBuf::from(tmp).join(format!("nvcc-keep-{}", build.scratch_id.finish()));
         let scratch = ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper")?;
         prefix.push(b"--keep".to_vec());
-        let mut keep_dir = OsString::from("--keep-dir=");
-        keep_dir.push(scratch.path());
-        prefix.push(keep_dir.into_vec());
+        prefix.push([b"--keep-dir=", scratch.path().as_os_str().as_bytes()].concat());
         prefix.push(b"-Xcompiler".to_vec());
         prefix.push(host_debug_map(scratch.path()));
         Some(scratch)

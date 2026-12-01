@@ -32,10 +32,9 @@ pkgsStatic.rustPlatform.buildRustPackage {
   '';
   cargoLock.lockFile = ../wrapper/rust/Cargo.lock;
   buildFeatures = [ "wrapper" ];
-  cargoBuildFlags = lib.concatMap (binary: [
-    "--bin"
-    binary
-  ]) ([ "cuda-wrapper" ] ++ builtins.attrValues adapters);
+  cargoBuildFlags = map (binary: "--bin=${binary}") (
+    [ "cuda-wrapper" ] ++ builtins.attrValues adapters
+  );
   cargoTestFlags = [ "--lib" ];
   nativeCheckInputs = [
     clippy

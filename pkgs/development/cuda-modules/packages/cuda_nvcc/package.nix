@@ -99,11 +99,7 @@ buildRedist (finalAttrs: {
   postInstall =
     let
       # TODO: Should we also patch the LIBRARIES line's use of $(TOP)/$(_TARGET_DIR_)?
-      oldNvvmDir = lib.concatStringsSep "/" (
-        [ "$(TOP)" ]
-        ++ lib.optionals (cudaOlder "12.5") [ "$(_NVVM_BRANCH_)" ]
-        ++ lib.optionals (cudaAtLeast "12.5") [ "nvvm" ]
-      );
+      oldNvvmDir = if cudaOlder "12.5" then "$(TOP)/$(_NVVM_BRANCH_)" else "$(TOP)/nvvm";
       inherit (pkgsStatic.stdenv) cc;
       installAdapter = wrapper: path: ''
         installAdjacentWrapper "$toolkitBin"/${lib.escapeShellArg path} ${lib.escapeShellArg wrapper}
@@ -112,12 +108,7 @@ buildRedist (finalAttrs: {
         installCudaLauncher ${cc}/bin/${cc.targetPrefix}cc ${lib.getExe cudaToolWrapper} \
           "$toolkitBin"/${lib.escapeShellArg path} \
           --add-flag "--operands-file=$toolkitBin/bin/.${builtins.baseNameOf path}.operands" ${
-            lib.escapeShellArgs (
-              lib.concatMap (option: [
-                "--add-flag"
-                option
-              ]) options
-            )
+            lib.concatMapStringsSep " " (option: "--add-flag ${lib.escapeShellArg option}") options
           }
       '';
       # A null entry leaves a vendor tool at its original path.
