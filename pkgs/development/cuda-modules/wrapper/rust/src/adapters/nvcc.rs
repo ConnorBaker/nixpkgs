@@ -1,7 +1,5 @@
 use crate::{
-    arguments::{
-        Argument, Arguments, Kind, Operands, Quote, operand_file, tokenize, visit_options_until,
-    },
+    arguments::{Argument, Arguments, Kind, Operands, operand_file, visit_options_until},
     files::{GeneratedFile, anonymous_file},
     path_prefix_map::PathPrefixMap,
     process::Tool,
@@ -44,11 +42,49 @@ const PASS_THROUGH: &[&[u8]] = &[
     b"clean", b"clean-targets", b"code-ls", b"list-gpu-code", b"arch-ls", b"list-gpu-arch",
 ];
 
+fn flag_words(text: &[u8]) -> io::Result<Arguments> {
+    // nvcc retains quotes and backslashes in flag variables. Inside quotes,
+    // a backslash immediately before a double quote keeps that quote literal.
+    let mut quoted = false;
+    let mut backslash = false;
+    let words = text
+        .split(|&byte| {
+            if byte == b'"' && !(quoted && backslash) {
+                quoted = !quoted;
+            }
+            backslash = byte == b'\\';
+            !quoted && matches!(byte, b' ' | b'\t')
+        })
+        .filter(|word| !word.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect();
+    if quoted {
+        return Err(io::Error::other(
+            "an nvcc flag variable contains an unclosed quotation",
+        ));
+    }
+    Ok(words)
+}
+
 fn flags(name: &str) -> io::Result<Arguments> {
-    tokenize(
-        env::var_os(name).as_deref().unwrap_or_default().as_bytes(),
-        Quote::Preserve,
-    )
+    flag_words(env::var_os(name).as_deref().unwrap_or_default().as_bytes())
+}
+
+#[cfg(test)]
+#[test]
+fn flag_variables_preserve_spelling_and_split_only_at_unquoted_spaces_and_tabs() {
+    let input = b"-Xcompiler\t-Da=\"x\\\" y\" a\\ b c\nd\re\x0bf\x0cg";
+    assert_eq!(
+        flag_words(input).unwrap(),
+        [
+            b"-Xcompiler".as_slice(),
+            b"-Da=\"x\\\" y\"",
+            b"a\\",
+            b"b",
+            b"c\nd\re\x0bf\x0cg",
+        ]
+    );
+    assert!(flag_words(b"\"unterminated").is_err());
 }
 
 struct Compilation {
@@ -86,7 +122,7 @@ impl Compilation {
         };
         let mut explicit_language = false;
         let classify = |name: &[u8], next: Option<&[u8]>| classify(operands, name, next);
-        let inspected = visit_options_until(args, classify, Quote::Preserve, |arg| {
+        let inspected = visit_options_until(args, classify, |arg| {
             let name = bare_option(arg.name);
             if PASS_THROUGH.contains(&name) {
                 return Break(());

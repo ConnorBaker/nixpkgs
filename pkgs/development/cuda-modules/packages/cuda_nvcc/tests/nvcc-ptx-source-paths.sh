@@ -36,6 +36,10 @@ BUILD_PATH_PREFIX_MAP="$target=$PWD/source tree" nvcc -arch=sm_80 --ptx -lineinf
 grep -F "\"$target/kernel.cu\"" explicit
 ptxas -arch=sm_80 -o lengthened.cubin explicit
 
+# nvcc keeps the double quotes in this output filename from a flag variable.
+NVCC_APPEND_FLAGS='-o "env output.ptx"' nvcc -arch=sm_80 --ptx -lineinfo 'source tree/kernel.cu'
+grep -F '"/usr/src/cuda-test/kernel.cu"' '"env output.ptx"'
+
 # A requested remapping applies when writing PTX to stdout as well.
 nvcc -arch=sm_80 --ptx -lineinfo -o - 'source tree/kernel.cu' > streamed.ptx
 grep -F '"/usr/src/cuda-test/kernel.cu"' streamed.ptx

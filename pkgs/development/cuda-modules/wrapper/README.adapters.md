@@ -38,6 +38,13 @@ anonymous file descriptors. Nested files retain their boundaries. When
 normalization is active, unreadable options files and replacements that
 cannot be represented in them produce an error.
 
+CUDA options files separate words at unquoted spaces, tabs, carriage returns,
+and line feeds. Vertical tabs and form feeds are ordinary bytes. The adapter
+rejects inspected options files containing NUL because vendor readers can
+discard the remainder of a physical line. In `NVCC_PREPEND_FLAGS` and
+`NVCC_APPEND_FLAGS`, nvcc separates words at unquoted spaces and tabs and
+retains the original quotes and backslashes.
+
 Output adapters honor the last explicit `-o` or `--output-file`, including
 options files. The `nvcc` PTX adapter also recognizes its default output names.
 Requested PTX path remapping also applies to `nvcc -o -` and `ptxas -`.

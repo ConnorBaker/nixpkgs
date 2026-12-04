@@ -68,20 +68,20 @@ help and parser differences.
 ## Library interfaces
 
 - [`arguments`](./rust/src/arguments.rs) inspects options, locates outputs, and replaces selected operands.
-  It preserves the spelling of unedited arguments. `ptxas` and `fatbinary` discard escaped double quotes in
-  options files. Replacements requiring literal double quotes in those files produce an error.
-- [`process`](https://github.com/ConnorBaker/tool-wrapper/blob/7366fc4dc4b175d99cff84341bca7af4defb6387/src/process.rs) provides `Tool::exec` for direct handoff and `Tool::run` for waiting,
-  forwarding signals, and propagating the tool's exit status. `Tool::edit_output` edits artifacts after success.
+  It preserves unedited argument bytes. CUDA options files discard escaped double quotes. Replacements requiring
+  literal double quotes produce an error. See the [adapter semantics](./README.adapters.md) for flag variables.
+- [`process`](https://github.com/ConnorBaker/tool-wrapper/blob/faaa79af5793b439ae93176a0c0039567c43f6ab/src/process.rs) provides `Tool::exec` for direct handoff and `Tool::run_command` for waiting and forwarding signals.
+  The operand probe distinguishes a vendor wait status from a launch error. `Tool::edit_output` edits artifacts after success.
   `wrap_tool!(None, adapter)` selects the vendor tool using the installed filename.
-- [`scratch`](https://github.com/ConnorBaker/tool-wrapper/blob/7366fc4dc4b175d99cff84341bca7af4defb6387/src/scratch.rs) provides stable identifiers and locked scratch directories. Pass the
-  directory lease to `Tool::run` so the compiler can hold the lock across `exec`.
-- [`files`](https://github.com/ConnorBaker/tool-wrapper/blob/c9bda8918a0558cb6ce68edbe137fa4390275fdc/src/files.rs) stages rewritten `ptxas` and `fatbinary` inputs and verifies fresh `nvcc` PTX outputs before editing.
+- [`scratch`](https://github.com/ConnorBaker/tool-wrapper/blob/faaa79af5793b439ae93176a0c0039567c43f6ab/src/scratch.rs) provides stable identifiers and locked scratch directories. Pass the
+  directory to `Tool::run_then` so the compiler can hold the lock across `exec` and the adapter can clean up after the compiler exits.
+- [`files`](https://github.com/ConnorBaker/tool-wrapper/blob/faaa79af5793b439ae93176a0c0039567c43f6ab/src/files.rs) stages rewritten `ptxas` and `fatbinary` inputs and verifies fresh `nvcc` PTX outputs before editing.
   Both helpers propagate errors from the PTX editor. `Artifact::Bytes` gives in-process compiler and linker
   results the same interface.
 - [`artifact`](./rust/src/artifact.rs) edits named ELF64 sections and normalizes regular and thin `ar` member timestamps and ownership
   while preserving offsets. `nvlink` blanks candidate store hashes in `.note.nv.tkinfo` and rejects non-ELF
   outputs with candidates using a bounded, read-only scan.
-- [`path_prefix_map`](https://github.com/ConnorBaker/tool-wrapper/blob/7366fc4dc4b175d99cff84341bca7af4defb6387/src/path_prefix_map.rs) parses and applies `BUILD_PATH_PREFIX_MAP`.
+- [`path_prefix_map`](https://github.com/ConnorBaker/tool-wrapper/blob/faaa79af5793b439ae93176a0c0039567c43f6ab/src/path_prefix_map.rs) parses and applies `BUILD_PATH_PREFIX_MAP`.
 - [`ptx`](./rust/src/ptx.rs) rewrites source records in PTX.
 
 ## CUDA tools

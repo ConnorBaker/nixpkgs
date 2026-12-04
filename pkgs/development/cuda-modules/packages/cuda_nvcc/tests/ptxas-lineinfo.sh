@@ -39,9 +39,31 @@ fi
 BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas -arch=sm_80 -lineinfo -O input.ptx -o short-o.cubin
 readelf --debug-dump=rawline short-o.cubin | grep -F /usr/src/cuda-test
 
+vendor="$toolkit/bin/.ptxas-wrapped"
+
+# VT and FF occur inside the architecture spelling even when rewriting the PTX.
+for byte in $'\v' $'\f'; do
+  printf '%s%s%s\n' '-arch=sm_80' "$byte" '-lineinfo input.ptx -o invalid.cubin' > invalid.optf
+  vendorStatus=0
+  (exec -a ptxas "$vendor" --options-file=invalid.optf) 2>vendor.err || vendorStatus=$?
+  wrapperStatus=0
+  BUILD_PATH_PREFIX_MAP="/virtual=$PWD/source tree" ptxas --options-file=invalid.optf 2>wrapper.err || wrapperStatus=$?
+  [[ $vendorStatus != 0 && $wrapperStatus == "$vendorStatus" && ! -e invalid.cubin ]]
+  cmp vendor.err wrapper.err
+done
+
+# A C-string read can silently discard part of a line after NUL. Reject the
+# file before an inferred output path or rewritten input is used.
+printf '%s\0%s\n' '-arch=sm_80 -lineinfo input.ptx -o invalid.cubin' 'ignored' > invalid.optf
+if BUILD_PATH_PREFIX_MAP="/virtual=$PWD/source tree" ptxas --options-file=invalid.optf 2>wrapper.err; then
+  nixErrorLog "expected an error for a NUL in an options file"
+  exit 1
+fi
+grep -F 'a CUDA options file contains a NUL byte' wrapper.err
+[[ ! -e invalid.cubin ]]
+
 # The hidden option embeds its operand verbatim in .nv.host. Use the same PTX
 # as the payload and the source, so a mistaken rewrite of either is observable.
-vendor="$toolkit/bin/.ptxas-wrapped"
 diagnostic=$("$vendor" --nv-host 2>&1 || :)
 if [[ $diagnostic == *"argument expected after '--nv-host'"* ]]; then
   cp -- input.ptx -host-payload

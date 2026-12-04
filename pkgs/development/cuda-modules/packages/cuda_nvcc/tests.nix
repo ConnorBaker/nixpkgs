@@ -174,6 +174,13 @@ in
         meta = { inherit (cuda_nvcc.meta) badPlatforms platforms teams; };
       }
       ''
+        # The operand probe reports the launch error when ptxas is absent.
+        probeStatus=0
+        LC_ALL=C ${lib.getExe cudaToolWrapper} --operands-file=/dev/null --ptxas-inherits-mtime=true \
+          "$PWD/ptxas" --unknown-option value 2>probe.err || probeStatus=$?
+        [[ $probeStatus == 1 ]]
+        grep -Fx 'ptxas wrapper: error: No such file or directory (os error 2)' probe.err
+
         nvlinkWrapper=${lib.getExe' cudaToolWrapper.nvlink "nvlink-wrapper"}
         storeDir=${lib.escapeShellArg builtins.storeDir}
         fakeNvlink=${./tests/fake-nvlink}

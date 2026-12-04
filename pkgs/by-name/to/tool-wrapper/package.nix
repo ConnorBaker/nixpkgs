@@ -6,16 +6,16 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "tool-wrapper";
-  version = "0.1.0-unstable-2026-12-01";
+  version = "0.1.0-unstable-2026-12-03";
 
   src = fetchFromGitHub {
     owner = "ConnorBaker";
     repo = "tool-wrapper";
-    rev = "c9bda8918a0558cb6ce68edbe137fa4390275fdc";
-    hash = "sha256-VO0vWNKE6oHV4VVdSny2nJ3JEmwfNZQnvspbs0oHkxQ=";
+    rev = "faaa79af5793b439ae93176a0c0039567c43f6ab";
+    hash = "sha256-SQEZ460OgL0qR70u+TyjyyqfwGn0fLROkr6vriQKY2M=";
   };
 
-  cargoHash = "sha256-0zGrhU1KXMtxwqMhBKwtuZEXw+UM/qMg/E8vcLKDTjo=";
+  cargoHash = "sha256-upfjL26nP/A5W/By6oQ3UmZlkmxKJDEGSI2111Udpx8=";
   buildFeatures = [ "wrapper" ];
   cargoTestFlags = [
     "--all-features"

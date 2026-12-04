@@ -4,16 +4,21 @@ use crate::ptx::normalize_source_info;
 #[cfg(feature = "wrapper")]
 #[test]
 fn nvidia_option_quoting_preserves_raw_path_bytes() {
-    use crate::arguments::{Quote, tokenize};
+    use crate::arguments::options_file_words;
 
-    let options = b"-o \"output \xff\" \t \"escaped\\\"quote\" \"\"";
-    let words = tokenize(options, Quote::Preserve).unwrap();
+    let options = b"-o \"output \xff\"\r\n\"escaped\\\"quote\"\t\"\" a\x0bb\x0cc";
+    let words = options_file_words(options).unwrap();
     assert_eq!(
         words,
-        [b"-o".as_slice(), b"output \xff", b"escaped\"quote", b""]
+        [
+            b"-o".as_slice(),
+            b"output \xff",
+            b"escapedquote",
+            b"",
+            b"a\x0bb\x0cc"
+        ]
     );
-    let words = tokenize(options, Quote::Discard).unwrap();
-    assert_eq!(words[2], b"escapedquote");
+    assert!(options_file_words(b"-o a\0ignored\nb").is_err());
 }
 
 #[test]

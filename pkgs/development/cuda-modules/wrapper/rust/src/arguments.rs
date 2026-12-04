@@ -13,17 +13,12 @@ use tool_wrapper::quoting::{Escape, double_quoted_lines, split_words};
 use tool_wrapper::response::{self, Group, Limits, Syntax, option_group};
 pub use tool_wrapper::response::{OptionArg, OptionKind as Kind};
 
-#[derive(Clone, Copy)]
-pub enum Quote {
-    Preserve,
-    Discard,
-}
-
-// NVIDIA options files and flag variables use whitespace, double quotes and
-// backslash escapes. Some tools discard an escaped double quote.
-pub fn tokenize(text: &[u8], quotes: Quote) -> io::Result<Arguments> {
-    split_words(text, b"\"", |_, escaped| match (escaped, quotes) {
-        (b'"', Quote::Discard) => Escape::Drop,
+pub(crate) fn options_file_words(text: &[u8]) -> io::Result<Arguments> {
+    if text.contains(&0) {
+        return Err(io::Error::other("a CUDA options file contains a NUL byte"));
+    }
+    split_words(text, b" \t\r\n", b"\"", |_, escaped| match escaped {
+        b'"' => Escape::Drop,
         _ => Escape::Keep,
     })
     .ok_or_else(|| io::Error::other("an options file ends in a backslash or a quotation"))
@@ -47,7 +42,6 @@ pub fn informational(name: &[u8]) -> bool {
 
 struct Options<F> {
     classify: F,
-    quotes: Quote,
 }
 
 impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
@@ -60,7 +54,7 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
     }
 
     fn decode(&self, contents: &[u8]) -> io::Result<Arguments> {
-        tokenize(contents, self.quotes)
+        options_file_words(contents)
     }
 
     fn encode(&self, words: &[Argument]) -> Vec<u8> {
@@ -76,10 +70,9 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
 pub(crate) fn visit_options_until(
     args: &[Argument],
     classify: impl Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>,
-    quotes: Quote,
     visit: impl FnMut(OptionArg<'_>) -> ControlFlow<()>,
 ) -> io::Result<ControlFlow<()>> {
-    response::visit_until(args, Options { classify, quotes }, Limits::default(), visit)
+    response::visit_until(args, Options { classify }, Limits::default(), visit)
 }
 
 pub fn last_output(args: &[Argument], free_form_operands: &[&[u8]]) -> io::Result<Option<PathBuf>> {
@@ -92,7 +85,6 @@ pub fn last_output(args: &[Argument], free_form_operands: &[&[u8]]) -> io::Resul
                 is_output(name) || free_form_operands.contains(&name)
             }))
         },
-        Quote::Discard,
         |arg| {
             if informational(arg.name) {
                 return ControlFlow::Break(());
@@ -128,10 +120,7 @@ pub(crate) fn rewrite_options_until(
 ) -> io::Result<Option<PreparedArgs>> {
     response::rewrite_until(
         args,
-        Options {
-            classify,
-            quotes: Quote::Discard,
-        },
+        Options { classify },
         Limits::default(),
         |arg, files| rewrite(&arg, files),
     )

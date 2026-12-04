@@ -1,6 +1,6 @@
 use super::{Argument, Kind, OPTIONS_FILE};
 use crate::files::anonymous_file;
-use crate::process::{Tool, exit_status};
+use crate::process::{RunOutcome, Tool, exit_status};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::OsStr;
@@ -152,7 +152,10 @@ impl<'a> Operands<'a> {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log.try_clone()?);
-        let status = self.tool.run(command, None)?;
+        let status = match Tool::run_command(command, None)? {
+            RunOutcome::Exited(status) => status,
+            RunOutcome::LaunchFailed(error) => return Err(error),
+        };
         if status.signal().is_some() {
             drop(log);
             return Err(io::Error::other(format!(
