@@ -35,6 +35,18 @@ if grep -F "$PWD/source tree" mapped.txt; then
   exit 1
 fi
 
+# The input rewrite forces a new options file. Preserve the literal
+# backslash-quote in both filenames and trim the unquoted escaped edge blanks.
+cp input.ptx 'source\"name.ptx'
+printf '%s\n' '-lineinfo source\\\"name.ptx -o \ mapped\\\"name.cubin\  -arch=sm_80' > edge.optf
+BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas -optf edge.optf
+readelf --debug-dump=rawline 'mapped\"name.cubin' | grep -F /usr/src/cuda-test
+
+# Replaying a terminal backslash must not append a quote to the output name.
+printf '%s\n' '-arch=sm_80 -lineinfo input.ptx -o ending\\' > edge.optf
+BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas -optf edge.optf
+readelf --debug-dump=rawline 'ending\' | grep -F /usr/src/cuda-test
+
 # The short -O never consumes the following filename.
 BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas -arch=sm_80 -lineinfo -O input.ptx -o short-o.cubin
 readelf --debug-dump=rawline short-o.cubin | grep -F /usr/src/cuda-test

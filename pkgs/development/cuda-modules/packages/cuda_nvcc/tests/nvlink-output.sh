@@ -20,6 +20,15 @@ link jk -optf escaped-quote.optf
 link "f g" --options-file=nested.optf
 link "h i" -optf nested.optf,,escaped.optf
 
+# Unquoted escaped edge blanks are trimmed. Quoted blanks and the literal
+# backslash-quote from a three-backslash run survive in the vendor's filename.
+printf '%s\n' '-o \ trimmed\  -L .' > edge.optf
+link trimmed -optf edge.optf
+printf '%s\n' '-o " quoted "' > edge.optf
+link ' quoted ' -optf edge.optf
+printf '%s\n' '-o slash\\\"quote' > edge.optf
+link 'slash\"quote' -optf edge.optf
+
 # Only the hashes change, to e's (octal 145): the output is otherwise the same as nvlink's.
 (exec -a nvlink "$toolkit/bin/.nvlink-wrapped" --arch="$arch" caller.o answer.o -L "$cudadevrtDir" -o unwrapped)
 [[ $(stat -c %s a) == $(stat -c %s unwrapped) ]]

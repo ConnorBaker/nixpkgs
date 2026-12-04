@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 pub use tool_wrapper::process::{Argument, Arguments};
-use tool_wrapper::quoting::{Escape, double_quoted_lines, split_words};
+use tool_wrapper::quoting::push_double_quoted;
 use tool_wrapper::response::{self, Group, Limits, Syntax, option_group};
 pub use tool_wrapper::response::{OptionArg, OptionKind as Kind};
 
@@ -17,11 +17,51 @@ pub(crate) fn options_file_words(text: &[u8]) -> io::Result<Arguments> {
     if text.contains(&0) {
         return Err(io::Error::other("a CUDA options file contains a NUL byte"));
     }
-    split_words(text, b" \t\r\n", b"\"", |_, escaped| match escaped {
-        b'"' => Escape::Drop,
-        _ => Escape::Keep,
-    })
-    .ok_or_else(|| io::Error::other("an options file ends in a backslash or a quotation"))
+    let incomplete = || io::Error::other("an options file ends in a backslash or a quotation");
+    let mut words = Vec::new();
+    let mut word = Vec::new();
+    let mut quoted = false;
+    let mut bytes = text.iter().copied();
+    while let Some(byte) = bytes.next() {
+        let byte = match byte {
+            b'\\' => bytes.next().ok_or_else(incomplete)?,
+            b'"' => {
+                quoted = !quoted;
+                byte
+            }
+            b' ' | b'\t' | b'\r' | b'\n' if !quoted => {
+                finish_word(&mut word, &mut words);
+                continue;
+            }
+            _ => byte,
+        };
+        // CUDA trims horizontal blanks before stripping quotes. Even an empty
+        // pair of quotes therefore protects an adjacent blank on its inside.
+        if !word.is_empty() || !matches!(byte, b' ' | b'\t') {
+            word.push(byte);
+        }
+    }
+    if quoted {
+        return Err(incomplete());
+    }
+    finish_word(&mut word, &mut words);
+    Ok(words)
+}
+
+fn finish_word(word: &mut Argument, words: &mut Arguments) {
+    while matches!(word.last(), Some(b' ' | b'\t')) {
+        word.pop();
+    }
+    if word.is_empty() {
+        return;
+    }
+    let mut previous = 0;
+    word.retain(|&byte| {
+        let keep = byte != b'"' || previous == b'\\';
+        previous = byte;
+        keep
+    });
+    words.push(std::mem::take(word));
 }
 
 pub(crate) const OPTIONS_FILE: Kind = Kind::Files {
@@ -58,12 +98,29 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
     }
 
     fn encode(&self, words: &[Argument]) -> Vec<u8> {
-        double_quoted_lines(words)
+        let mut encoded = Vec::new();
+        for word in words {
+            // Closing a quote immediately after a decoded backslash makes the
+            // quote literal. Place terminal backslashes outside the quote pair.
+            let end = word
+                .iter()
+                .rposition(|&byte| byte != b'\\')
+                .map_or(0, |i| i + 1);
+            push_double_quoted(&mut encoded, &word[..end]);
+            for _ in &word[end..] {
+                encoded.extend_from_slice(&[b'\\'; 2]);
+            }
+            encoded.push(b'\n');
+        }
+        encoded
     }
 
     fn can_encode(&self, value: &[u8]) -> bool {
-        // Escaped double quotes do not survive these options files.
-        !value.contains(&b'"') && !value.contains(&0)
+        !value.contains(&0)
+            && !value.starts_with(b"\"")
+            && value
+                .windows(2)
+                .all(|pair| pair[1] != b'"' || pair[0] == b'\\')
     }
 }
 
@@ -124,4 +181,37 @@ pub(crate) fn rewrite_options_until(
         Limits::default(),
         |arg, files| rewrite(&arg, files),
     )
+}
+
+#[test]
+fn encoded_cuda_words_round_trip_through_the_options_reader() {
+    let syntax = Options {
+        classify: |_: &[u8], _: Option<&[u8]>| Ok(Kind::Plain),
+    };
+    let mut words = vec![Vec::new()];
+    // Every byte on its own and up to four interacting quote, blank and
+    // backslash bytes. One response also checks the boundaries between words.
+    words.extend((1..=u8::MAX).map(|b| vec![b]));
+    let mut level = vec![Vec::new()];
+    for _ in 0..4 {
+        let mut next = Vec::new();
+        for prefix in level {
+            for &byte in b" a\t\r\n\\\"" {
+                let mut word = prefix.clone();
+                word.push(byte);
+                next.push(word);
+            }
+        }
+        words.extend(next.iter().cloned());
+        level = next;
+    }
+    assert!(!syntax.can_encode(b"\0"));
+    assert!(!syntax.can_encode(b"x\""));
+    assert!(syntax.can_encode(br#"x\""#));
+    words.retain(|word| syntax.can_encode(word));
+    let actual = syntax.decode(&syntax.encode(&words)).unwrap();
+    assert_eq!(actual.len(), words.len());
+    for (decoded, original) in actual.iter().zip(&words) {
+        assert_eq!(decoded, original);
+    }
 }

@@ -68,8 +68,8 @@ help and parser differences.
 ## Library interfaces
 
 - [`arguments`](./rust/src/arguments.rs) inspects options, locates outputs, and replaces selected operands.
-  It preserves unedited argument bytes. CUDA options files discard escaped double quotes. Replacements requiring
-  literal double quotes produce an error. See the [adapter semantics](./README.adapters.md) for flag variables.
+  It preserves unedited argument bytes. Options-file rewrites reject words
+  that the CUDA encoder cannot reproduce. See the [adapter semantics](./README.adapters.md).
 - [`process`](https://github.com/ConnorBaker/tool-wrapper/blob/973440fa3dba1cfe64cfaacaeed92d3db7b4c21c/src/process.rs) provides `Tool::exec` for direct handoff and `Tool::run_command` for waiting and forwarding signals.
   The operand probe distinguishes a vendor wait status from a launch error. `Tool::edit_output` edits artifacts after success.
   `wrap_tool!(None, adapter)` selects the vendor tool using the installed filename.

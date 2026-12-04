@@ -39,11 +39,25 @@ normalization is active, unreadable options files and replacements that
 cannot be represented in them produce an error.
 
 CUDA options files separate words at unquoted spaces, tabs, carriage returns,
-and line feeds. Vertical tabs and form feeds are ordinary bytes. The adapter
-rejects inspected options files containing NUL because vendor readers can
+and line feeds. Vertical tabs and form feeds are ordinary bytes. In the
+tested nvlink and ptxas versions, an escaped unquoted space or tab at a word
+edge can disappear. Double quotes can preserve edge blanks. For example,
+`-o A\  ` before a newline selects `A`, while `-o "A "` selects a name
+ending in a space. Rewritten files encode trailing backslashes outside the
+closing double quote. A literal double quote in a rewritten word requires an
+immediately preceding backslash. The adapter rejects inspected options files
+containing NUL because vendor readers can
 discard the remainder of a physical line. In `NVCC_PREPEND_FLAGS` and
 `NVCC_APPEND_FLAGS`, nvcc separates words at unquoted spaces and tabs and
 retains the original quotes and backslashes.
+
+The `--options-file` operand has an additional comma-list grammar. The
+wrapper splits that operand at commas. For CUDA 13.5.37, nvcc and nvlink
+also trim spaces and tabs around list elements and can honor literal quote
+bytes around a comma in argv. For example, when both `K` and ` K ` exist,
+the vendor given the argv element `" K "` (spaces, no literal quotes) reads
+`K`. The wrapper can inspect the other file. Use ordinary unpadded include
+names without literal commas when relying on normalization.
 
 Output adapters honor the last explicit `-o` or `--output-file`, including
 options files. The `nvcc` PTX adapter also recognizes its default output names.
