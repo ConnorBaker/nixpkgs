@@ -8,7 +8,7 @@ pub fn nvprune(tool: Tool) -> io::Result<i32> {
     if let Some(path) = last_output(&tool.args, &[])?
         && path != Path::new("/dev/null")
     {
-        return tool.edit_output(command, path, normalize_archive_metadata);
+        return super::edit_status(tool.edit_output(command, path, normalize_archive_metadata));
     }
     Ok(tool.exec(command))
 }

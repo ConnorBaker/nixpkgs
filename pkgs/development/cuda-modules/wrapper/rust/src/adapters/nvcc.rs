@@ -191,7 +191,7 @@ impl Compilation {
         paths
             .into_iter()
             .filter(|path| !stdout_path(path) && path != Path::new("/dev/null"))
-            .map(GeneratedFile::new)
+            .map(|path| GeneratedFile::new(path).map_err(io::Error::other))
             .collect()
     }
 }
@@ -293,7 +293,8 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
             .filter(|tmp| !tmp.is_empty())
             .unwrap_or_else(|| "/tmp".into());
         let path = PathBuf::from(tmp).join(format!("nvcc-keep-{}", build.scratch_id.finish()));
-        let scratch = ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper")?;
+        let scratch = ScratchDirectory::acquire_with_marker(path, ".nix-cuda-wrapper")
+            .map_err(io::Error::other)?;
         prefix.push(b"--keep".to_vec());
         prefix.push([b"--keep-dir=", scratch.path().as_os_str().as_bytes()].concat());
         prefix.push(b"-Xcompiler".to_vec());
@@ -321,7 +322,9 @@ pub fn nvcc(mut tool: Tool) -> io::Result<i32> {
     }
     tool.run_then(command, scratch, || {
         for output in outputs {
-            output.rewrite_text("nvcc", |ptx| normalize_source_info(ptx, &paths, false))?;
+            output
+                .rewrite_text(|ptx| normalize_source_info(ptx, &paths, false))
+                .map_err(io::Error::other)?;
         }
         if let Some(mut file) = stdout {
             let mut ptx = Vec::new();

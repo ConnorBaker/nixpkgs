@@ -38,6 +38,10 @@ expect "$(FAKE=exit FAKE_STATUS=3 status timeout -s KILL 60 python3 -c "$ignorin
 
 # If nvlink is killed by a signal, so is the wrapper.
 expect "$(FAKE=kill FAKE_SIGNAL=TERM signal none - ./nvlink)" -15 "how the wrapper exits when nvlink is killed"
+# A skipped output edit preserves the difference between a signal and the corresponding shell exit code.
+expect "$(FAKE=kill FAKE_SIGNAL=TERM signal none - ./nvlink -o unused)" -15 "nvlink killed before the edit"
+expect "$(FAKE=exit FAKE_STATUS=143 signal none - ./nvlink -o unused)" 143 "nvlink exited before the edit"
+[[ ! -e unused ]]
 
 # Signals sent to the wrapper, or to its process group, are forwarded to nvlink once.
 for sig in HUP INT QUIT TERM USR1 USR2 group:TERM group:USR1; do

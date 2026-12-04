@@ -15,6 +15,7 @@
   python3,
   runCommand,
   runCommandCC,
+  strace,
 }:
 # Tests for the nvcc and nvlink wrappers; see README.md.
 let
@@ -170,7 +171,10 @@ in
   wrapper =
     runCommandCC "${cuda_nvcc.name}-wrapper"
       {
-        nativeBuildInputs = [ python3 ];
+        nativeBuildInputs = [
+          python3
+          strace
+        ];
         meta = { inherit (cuda_nvcc.meta) badPlatforms platforms teams; };
       }
       ''
@@ -180,6 +184,33 @@ in
           "$PWD/ptxas" --unknown-option value 2>probe.err || probeStatus=$?
         [[ $probeStatus == 1 ]]
         grep -Fx 'ptxas wrapper: error: No such file or directory (os error 2)' probe.err
+
+        # The probe's nonzero status supplies a valid diagnostic. Use it only after the caller's
+        # signals were restored, before starting the requested vendor command.
+        cat > .ptxas-wrapped <<'EOF'
+        #!/bin/sh
+        if test "$2" = --nix-cuda-arity-probe-first; then
+          echo "ptxas fatal   : Unknown option '-unknown-option'" >&2
+          exit 3
+        fi
+        touch started
+        EOF
+        chmod +x .ptxas-wrapped
+        probe=(${lib.getExe cudaToolWrapper} --operands-file=/dev/null --ptxas-inherits-mtime=true
+          "$PWD/ptxas" --unknown-option --version)
+        strace -qq -o calls -e trace=rt_sigaction,rt_sigprocmask "''${probe[@]}"
+        test -f started
+        rm started
+        restore=$(awk '
+          /^rt_sigaction\(SIGCHLD, \{.*\}, NULL,/ { disposition = 1 }
+          /^rt_sigprocmask\(/ { n++; if (disposition) { print n; exit } }
+        ' calls)
+        test -n "$restore"
+        probeStatus=0
+        strace -qq -o calls -e trace=rt_sigprocmask -e inject="rt_sigprocmask:error=EPERM:when=$restore" \
+          "''${probe[@]}" 2>probe.err || probeStatus=$?
+        [[ $probeStatus == 1 && ! -e started ]]
+        grep -F 'could not restore signals after operand probe' probe.err
 
         nvlinkWrapper=${lib.getExe' cudaToolWrapper.nvlink "nvlink-wrapper"}
         storeDir=${lib.escapeShellArg builtins.storeDir}

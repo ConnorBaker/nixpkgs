@@ -152,7 +152,8 @@ impl<'a> Operands<'a> {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log.try_clone()?);
-        let status = match Tool::run_command(command, None)? {
+        let report = Tool::run_command(command, None);
+        let status = match report.outcome? {
             RunOutcome::Exited(status) => status,
             RunOutcome::LaunchFailed(error) => return Err(error),
         };
@@ -163,6 +164,11 @@ impl<'a> Operands<'a> {
                 exit_status(status)
             )));
         }
+        report.restoration.into_result().map_err(|error| {
+            io::Error::other(format!(
+                "could not restore signals after operand probe: {error}"
+            ))
+        })?;
         let mut output = Vec::new();
         log.rewind()?;
         log.read_to_end(&mut output)?;

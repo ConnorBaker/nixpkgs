@@ -58,6 +58,17 @@ with the vendor executable or supervise it and edit its output. The
 [wrapper README](./README.md) describes the process protocol. Nix enables the
 feature when it builds the six bundled adapters as static musl executables.
 
+An operand probe deliberately passes invalid arguments. A nonzero exit can therefore
+provide a valid answer about the option's arity. The adapter uses the diagnostic only
+when supervision completed and the wrapper restored its signal state. A terminating
+signal propagates to the caller. A launch, supervision, or restoration error ends the
+invocation before the adapter starts the requested vendor command.
+
+For a named output, nvlink and nvprune edit the file only after the producer succeeds.
+The command-line adapter propagates the producer's exit code or terminating signal. A
+launch failure gives status 127. An edit or cleanup failure gives status 1 and the
+diagnostic includes the cleanup result when removal also failed.
+
 The adapter crate requires Rust 1.98 for `slice::subslice_range`. The
 `tool-wrapper` package runs the generic library tests separately.
 [Rust slice API](https://doc.rust-lang.org/stable/std/primitive.slice.html#method.subslice_range)

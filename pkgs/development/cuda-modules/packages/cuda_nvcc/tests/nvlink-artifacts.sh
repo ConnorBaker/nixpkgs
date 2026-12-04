@@ -21,15 +21,16 @@ cmp failed.o note.o
 
 # Anything else the wrapper doesn't expect fails the link, before nvlink runs where possible.
 printf 'INPUT(%s/%s-x)\n' "$storeDir" "$hash" > text
-FAKE=write FAKE_CONTENTS=text expectFailure "the non-ELF output contains a possible Nix store reference" \
+editError='"result": output edit failed'
+FAKE=write FAKE_CONTENTS=text expectFailure "$editError (the non-ELF output contains a possible Nix store reference), output path was unlinked" \
   ./nvlink -o result
 printf '\x7fELF' > truncated
-FAKE=write FAKE_CONTENTS=truncated expectFailure "the output is a malformed ELF file" ./nvlink -o result
+FAKE=write FAKE_CONTENTS=truncated expectFailure "$editError (the output is a malformed ELF file), output path was unlinked" ./nvlink -o result
 { printf '\x7fELF\x01\x01'; head -c 58 /dev/zero; } > elf32
-FAKE=write FAKE_CONTENTS=elf32 expectFailure "the output isn't a 64-bit little-endian ELF file" ./nvlink -o result
-FAKE=exit FAKE_STATUS=0 expectFailure "/dev/null is not a regular file" ./nvlink -o /dev/null
+FAKE=write FAKE_CONTENTS=elf32 expectFailure "$editError (the output isn't a 64-bit little-endian ELF file), output path was unlinked" ./nvlink -o result
+FAKE=exit FAKE_STATUS=0 expectFailure '"/dev/null": output is not a regular file' ./nvlink -o /dev/null
 echo kept > kept
-FAKE=exit FAKE_STATUS=0 expectFailure "nvlink didn't write kept" ./nvlink -o kept
+FAKE=exit FAKE_STATUS=0 expectFailure '"kept": producer output is absent or unchanged' ./nvlink -o kept
 expect "$(cat kept)" kept "an output nvlink didn't write"
 rm log
 FAKE=exit FAKE_STATUS=0 expectFailure "-o is missing its value" ./nvlink -o

@@ -31,7 +31,7 @@ fn scrub(output: &mut Artifact<'_>) -> io::Result<()> {
 
 pub fn nvlink(tool: Tool) -> io::Result<i32> {
     match last_output(&tool.args, FREE_FORM_OPERANDS)? {
-        Some(path) => tool.edit_output(tool.command(&tool.args), path, scrub),
+        Some(path) => super::edit_status(tool.edit_output(tool.command(&tool.args), path, scrub)),
         None => tool.supervise(),
     }
 }

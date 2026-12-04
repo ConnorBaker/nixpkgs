@@ -44,7 +44,7 @@ nvlink -ghls lcs-abs -o wrapped.ld
 cmp wrapped.ld unwrapped.ld
 
 # The script mode operand is optional. A following -o is an option.
-expectFailure "/dev/null is not a regular file" nvlink -ghls -o /dev/null
+expectFailure '"/dev/null": output is not a regular file' nvlink -ghls -o /dev/null
 
 nvlink --version
 # Once the wrapper sees a query, nvlink owns the diagnostics for later options.
