@@ -12,14 +12,14 @@ const FREE_FORM_OPERANDS: &[&[u8]] = &[
 
 use crate::{
     arguments::last_output,
-    artifact::{Artifact, blank_store_hashes, edit_elf_sections, is_elf},
+    artifact::{Artifact, is_elf, scrub_toolkit_notes},
 };
 use std::io;
 use tool_wrapper::nix_store::contains_store_hash_candidate;
 
 fn scrub(output: &mut Artifact<'_>) -> io::Result<()> {
     if is_elf(output)? {
-        edit_elf_sections(output, b".note.nv.tkinfo", blank_store_hashes)?;
+        scrub_toolkit_notes(output)?;
     } else if contains_store_hash_candidate(output)? {
         // Other formats, such as host linker scripts, can use references as inputs.
         return Err(io::Error::other(

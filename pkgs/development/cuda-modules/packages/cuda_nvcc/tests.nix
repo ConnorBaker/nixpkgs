@@ -185,6 +185,7 @@ in
         storeDir=${lib.escapeShellArg builtins.storeDir}
         fakeNvlink=${./tests/fake-nvlink}
         signalHelper=${./tests/signal.py}
+        cubinVersions=${./tests/cubin-versions.py}
         extendedElf=${./tests/extended-elf.py}
         source ${./tests/helpers.sh}
         source ${./tests/nvlink-process.sh}

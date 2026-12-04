@@ -4,6 +4,8 @@ printf 'nvlink\0-L %s/%s-x/lib\0' "$storeDir" "$hash" > note
 echo 'int x;' | "$CC" -c -x c - -o empty.o
 objcopy --add-section .note.nv.tkinfo=note --add-section .other=note empty.o note.o
 FAKE=write FAKE_CONTENTS=note.o ./nvlink -o scrubbed.o
+# Exercise the adapter with the same input and expected bytes under legacy cubin headers.
+FAKE=write FAKE_CONTENTS=legacy-input python3 -P "$cubinVersions"
 objcopy --dump-section .note.nv.tkinfo=scrubbed --dump-section .other=other scrubbed.o
 sed "s/$hash/$(printf 'e%.0s' {1..32})/" note > expected
 cmp scrubbed expected

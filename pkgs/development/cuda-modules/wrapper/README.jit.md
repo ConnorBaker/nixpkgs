@@ -1,7 +1,8 @@
 # In-process CUDA compilation and linking
 
 The [JIT example](./examples/jit) uses `cudarc::nvrtc` to compile a kernel,
-remaps the resulting PTX, and passes it to `baracuda_nvjitlink::Linker`. It loads
+remaps the resulting PTX, passes it to `baracuda_nvjitlink::Linker`, and scrubs
+toolkit notes before writing the cubin. It loads
 NVIDIA's shared libraries dynamically and runs without a GPU.
 
 Link the [pinned library source](./README.rust.md#building-with-cargo) first.
@@ -54,10 +55,10 @@ installed paths. Rust callers can apply the artifact helpers directly to the ret
   edit targets the toolkit note. Source and debug paths require the corresponding input-side handling.
 
 ```rust
-use cuda_tool_wrapper::artifact::{Artifact, blank_store_hashes, edit_elf_sections};
+use cuda_tool_wrapper::artifact::{Artifact, scrub_toolkit_notes};
 use std::io;
 
 fn clean_cubin(cubin: &mut [u8]) -> io::Result<bool> {
-    edit_elf_sections(&mut Artifact::Bytes(cubin), b".note.nv.tkinfo", blank_store_hashes)
+    scrub_toolkit_notes(&mut Artifact::Bytes(cubin))
 }
 ```

@@ -36,9 +36,10 @@ cuda-tool-wrapper = { path = "/checkout/nixpkgs/pkgs/development/cuda-modules/wr
 - `artifact::edit_elf_sections` accepts a mutable byte buffer or an open file through
   `artifact::Artifact`. It updates all file-backed sections with the requested byte name
   in ELF64 little-endian objects and preserves file offsets and section lengths.
-  Callers choose the scope of editing, such as blanking hashes inside `.note.nv.tkinfo`.
   File edits use positioned I/O and leave the caller's seek offset alone.
   A standalone caller that needs all-or-nothing writes should edit a copy.
+- `artifact::scrub_toolkit_notes` applies nvlink’s header-version rules and blanks store hashes in cubin
+  toolkit notes. [Cubin header versions](../packages/cuda_nvcc/README.md#cubin-header-versions)
 - `artifact::normalize_archive_metadata` zeros date, UID, and GID fields in regular
   `ar` archives and leaves member payloads, padding, and symbol offsets where they were.
 ## Linux executable wrappers

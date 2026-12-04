@@ -1,5 +1,9 @@
 use baracuda_nvjitlink::{InputType, Linker};
-use cuda_tool_wrapper::{path_prefix_map::PathPrefixMap, ptx::normalize_source_info};
+use cuda_tool_wrapper::{
+    artifact::{Artifact, scrub_toolkit_notes},
+    path_prefix_map::PathPrefixMap,
+    ptx::normalize_source_info,
+};
 use cudarc::nvrtc::{CompileOptions, compile_ptx_with_opts};
 use std::{error::Error, fs};
 
@@ -25,7 +29,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut linker = Linker::new(&["-arch=sm_80", "-lineinfo"])?;
     linker.add_data(InputType::Ptx, &bytes, "kernel.ptx")?;
     linker.complete()?;
+    let mut cubin = linker.linked_cubin()?;
+    scrub_toolkit_notes(&mut Artifact::Bytes(&mut cubin))?;
     fs::write("kernel.ptx", bytes.strip_suffix(&[0]).unwrap_or(&bytes))?;
-    fs::write("kernel.cubin", linker.linked_cubin()?)?;
+    fs::write("kernel.cubin", cubin)?;
     Ok(())
 }

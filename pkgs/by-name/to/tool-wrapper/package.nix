@@ -11,8 +11,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
   src = fetchFromGitHub {
     owner = "ConnorBaker";
     repo = "tool-wrapper";
-    rev = "973440fa3dba1cfe64cfaacaeed92d3db7b4c21c";
-    hash = "sha256-yL0v/Wl+3GeR4zWYImuWzMb+pbHjXX05RebZB8s4ROc=";
+    rev = "437f7b80edcfe099fdfb845a5969a8ff9bdc6fcb";
+    hash = "sha256-mCJoBcbNW6hSKbH1/mP1PSurMh/UsFYcI67nxSYuAdY=";
   };
 
   cargoHash = "sha256-upfjL26nP/A5W/By6oQ3UmZlkmxKJDEGSI2111Udpx8=";
