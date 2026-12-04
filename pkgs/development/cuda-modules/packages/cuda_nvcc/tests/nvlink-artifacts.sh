@@ -42,6 +42,11 @@ FAKE=exit FAKE_STATUS=0 expectFailure 'response file "self.optf": options files 
 FAKE=exit FAKE_STATUS=0 expectFailure 'response file "/dev/fd/' ./nvlink -optf <(echo -o result)
 FAKE=exit FAKE_STATUS=0 expectFailure 'response file "missing.optf":' \
   ./nvlink -optf missing.optf
+# A missing earlier entry is reported before the parser reaches a stray quote.
+FAKE=exit FAKE_STATUS=0 expectFailure 'response file "missing.optf":' \
+  ./nvlink --options-file='missing.optf,"later'
+FAKE=exit FAKE_STATUS=0 expectFailure 'stray double quote in CUDA options-file list' \
+  ./nvlink --options-file=', "", "missing'
 if [[ -e log ]]; then
   nixErrorLog "expected nvlink not to run"
   exit 1

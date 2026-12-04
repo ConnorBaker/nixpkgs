@@ -35,6 +35,18 @@ if grep -F "$PWD/source tree" mapped.txt; then
   exit 1
 fi
 
+# Stage only the quoted-comma input field. Its padded sibling still names a
+# nested include, which supplies the output name and the line-info flag.
+printf '%s\n' 'input.ptx' > 'input,list.optf'
+printf '%s\n' '-lineinfo --output-file=list.cubin' > leaf.optf
+printf '%s\n' '--options-file=leaf.optf' > sibling.optf
+list=$' sibling.optf , , "",\t"in"put",list".optf  ,'
+"$toolkit/bin/.ptxas-wrapped" -arch=sm_80 --options-file="$list"
+readelf --debug-dump=rawline list.cubin | grep -F "$PWD/source tree"
+rm list.cubin
+BUILD_PATH_PREFIX_MAP="/usr/src/cuda-test=$PWD/source tree" ptxas -arch=sm_80 --options-file="$list"
+readelf --debug-dump=rawline list.cubin | grep -F /usr/src/cuda-test
+
 # The input rewrite forces a new options file. Preserve the literal
 # backslash-quote in both filenames and trim the unquoted escaped edge blanks.
 cp input.ptx 'source\"name.ptx'

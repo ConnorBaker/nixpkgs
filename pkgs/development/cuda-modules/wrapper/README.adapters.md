@@ -51,13 +51,18 @@ discard the remainder of a physical line. In `NVCC_PREPEND_FLAGS` and
 `NVCC_APPEND_FLAGS`, nvcc separates words at unquoted spaces and tabs and
 retains the original quotes and backslashes.
 
-The `--options-file` operand has an additional comma-list grammar. The
-wrapper splits that operand at commas. For CUDA 13.5.37, nvcc and nvlink
-also trim spaces and tabs around list elements and can honor literal quote
-bytes around a comma in argv. For example, when both `K` and ` K ` exist,
-the vendor given the argv element `" K "` (spaces, no literal quotes) reads
-`K`. The wrapper can inspect the other file. Use ordinary unpadded include
-names without literal commas when relying on normalization.
+The `--options-file` operand is a list of filenames. CUDA splits at commas
+outside double quotes, removes the grouping quotes, and trims spaces and tabs
+from each decoded filename. Empty fields are skipped. For example, the single
+argv operand `  "a,b" , , c ` opens `a,b`, then `c`. A backslash outside
+quotes is literal. Inside quotes, a double quote immediately following a
+backslash keeps both bytes in the filename. An unmatched quote fails when the
+tool reaches that field, after processing all earlier files. Inside an options
+file the word decoder runs first, so this list grammar receives its decoded
+word. Rewriting a referenced file replaces just its field with a descriptor
+path and retains surrounding padding, commas, and untouched field spellings.
+The wrapper requires regular options files. CUDA 13.5.37 nvlink on Linux
+accepted a directory named as an option file as though it were empty.
 
 Output adapters honor the last explicit `-o` or `--output-file`, including
 options files. The `nvcc` PTX adapter also recognizes its default output names.

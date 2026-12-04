@@ -3,7 +3,21 @@ link() {
   nvlink --arch="$arch" caller.o answer.o -L "$cudadevrtDir" "${@:2}"
   checkNotes "$1"
 }
-link a -o a
+# Run the same command and compare the complete vendor and normalized cubins.
+linkControl() {
+  local output=$1
+  shift
+  (exec -a nvlink "$toolkit/bin/.nvlink-wrapped" --arch="$arch" caller.o answer.o -L "$cudadevrtDir" "$@")
+  mv "$output" unwrapped
+  link "$output" "$@"
+  [[ $(stat -c %s "$output") == $(stat -c %s unwrapped) ]]
+  cmp -l "$output" unwrapped > differences || true
+  awk '$2 != 145 { print "unexpected difference: " $0; exit 1 }' differences
+  if "$recordsCommandLine"; then
+    [[ -s differences ]]
+  fi
+}
+linkControl a -o a
 link b -o=b
 link c --output-file c
 link d --output-file=d
@@ -20,6 +34,13 @@ link jk -optf escaped-quote.optf
 link "f g" --options-file=nested.optf
 link "h i" -optf nested.optf,,escaped.optf
 
+# Filename lists in argv have their own quoting and trimming. The last file
+# overrides the output from the nested include, even with empty fields between.
+printf '%s\n' '-o list.cubin' > 'last,output.optf'
+printf '%s\n' '-o wrong.cubin' > ' last,output.optf '
+linkControl list.cubin --options-file=$' nested.optf , , "",\t" last,output.optf " \t, '
+[[ ! -e wrong.cubin ]]
+
 # Unquoted escaped edge blanks are trimmed. Quoted blanks and the literal
 # backslash-quote from a three-backslash run survive in the vendor's filename.
 printf '%s\n' '-o \ trimmed\  -L .' > edge.optf
@@ -28,15 +49,6 @@ printf '%s\n' '-o " quoted "' > edge.optf
 link ' quoted ' -optf edge.optf
 printf '%s\n' '-o slash\\\"quote' > edge.optf
 link 'slash\"quote' -optf edge.optf
-
-# Only the hashes change, to e's (octal 145): the output is otherwise the same as nvlink's.
-(exec -a nvlink "$toolkit/bin/.nvlink-wrapped" --arch="$arch" caller.o answer.o -L "$cudadevrtDir" -o unwrapped)
-[[ $(stat -c %s a) == $(stat -c %s unwrapped) ]]
-cmp -l a unwrapped > differences || true
-awk '$2 != 145 { print "unexpected difference: " $0; exit 1 }' differences
-if "$recordsCommandLine"; then
-  [[ -s differences ]]
-fi
 
 # A host linker script is written as-is.
 nvlink -ghls lcs-abs -o wrapped.ld

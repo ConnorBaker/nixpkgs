@@ -1,3 +1,4 @@
+mod file_list;
 mod operands;
 pub(crate) use operands::{Operands, operand_file};
 
@@ -10,7 +11,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 pub use tool_wrapper::process::{Argument, Arguments};
 use tool_wrapper::quoting::push_double_quoted;
-use tool_wrapper::response::{self, Group, Limits, Syntax, option_group};
+use tool_wrapper::response::{self, Group, IncludeField, Limits, Syntax, option_group};
 pub use tool_wrapper::response::{OptionArg, OptionKind as Kind};
 
 pub(crate) fn options_file_words(text: &[u8]) -> io::Result<Arguments> {
@@ -91,6 +92,26 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
 
     fn next<'a>(&self, words: &'a [Argument]) -> io::Result<Group<'a, Self::Word<'a>>> {
         option_group(words, &self.classify)
+    }
+
+    fn next_file(
+        &self,
+        input: &[u8],
+        separator: Option<u8>,
+        cursor: usize,
+    ) -> io::Result<Option<IncludeField>> {
+        if separator == Some(b',') {
+            file_list::next(input, cursor)
+        } else {
+            Ok(IncludeField::plain(input, separator, cursor))
+        }
+    }
+
+    fn encode_file(&self, path: Vec<u8>, separator: Option<u8>) -> Option<Vec<u8>> {
+        // Staged descriptor paths already spell one literal field.
+        let field = self.next_file(&path, separator, 0).ok()??;
+        (field.decoded.is_none() && field.span == (0..path.len()) && !path.contains(&0))
+            .then_some(path)
     }
 
     fn decode(&self, contents: &[u8]) -> io::Result<Arguments> {
