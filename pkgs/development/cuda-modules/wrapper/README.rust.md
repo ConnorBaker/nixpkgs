@@ -61,7 +61,7 @@ feature when it builds the six bundled adapters as static musl executables.
 An operand probe deliberately passes invalid arguments. A nonzero exit can therefore
 provide a valid answer about the option's arity. The adapter uses the diagnostic only
 when supervision completed and the wrapper restored its signal state. A terminating
-signal propagates to the caller. A launch, supervision, or restoration error ends the
+signal propagates to the caller. A setup, launch, supervision, or restoration error ends the
 invocation before the adapter starts the requested vendor command.
 
 For a named output, nvlink and nvprune edit the file only after the producer succeeds.

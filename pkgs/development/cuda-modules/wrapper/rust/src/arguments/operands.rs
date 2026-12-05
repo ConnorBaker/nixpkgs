@@ -153,9 +153,11 @@ impl<'a> Operands<'a> {
             .stdout(Stdio::null())
             .stderr(log.try_clone()?);
         let report = Tool::run_command(command, None);
-        let status = match report.outcome? {
+        let status = match report.outcome {
             RunOutcome::Exited(status) => status,
-            RunOutcome::LaunchFailed(error) => return Err(error),
+            RunOutcome::SetupFailed(error)
+            | RunOutcome::LaunchFailed(error)
+            | RunOutcome::SupervisionFailed { error, .. } => return Err(error),
         };
         if status.into_exit_status().signal().is_some() {
             drop(log);
