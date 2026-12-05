@@ -157,7 +157,7 @@ impl<'a> Operands<'a> {
             RunOutcome::Exited(status) => status,
             RunOutcome::LaunchFailed(error) => return Err(error),
         };
-        if status.signal().is_some() {
+        if status.into_exit_status().signal().is_some() {
             drop(log);
             return Err(io::Error::other(format!(
                 "operand probe exited with status {}",
