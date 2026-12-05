@@ -76,15 +76,26 @@ for byte in $'\v' $'\f'; do
   cmp vendor.err wrapper.err
 done
 
-# A C-string read can silently discard part of a line after NUL. Reject the
-# file before an inferred output path or rewritten input is used.
-printf '%s\0%s\n' '-arch=sm_80 -lineinfo input.ptx -o invalid.cubin' 'ignored' > invalid.optf
+# A terminal NUL still permits remapping the PTX before assembly.
+printf '%s\0' '-arch=sm_80 -lineinfo input.ptx -o terminated.cubin' > terminated.optf
+"$vendor" -optf terminated.optf
+readelf --debug-dump=rawline terminated.cubin | grep -F "$PWD/source tree"
+rm terminated.cubin
+BUILD_PATH_PREFIX_MAP="/virtual=$PWD/source tree" ptxas -optf terminated.optf
+readelf --debug-dump=rawline terminated.cubin | grep -F /virtual
+
+# The vendor ignores the later output option following an interior NUL.
+# The adapter declines before executing the vendor with any rewritten input.
+printf '%s\0%s\n' '-arch=sm_80 -lineinfo input.ptx -o invalid.cubin' ' -o discarded.cubin' > invalid.optf
+"$vendor" -optf invalid.optf
+[[ -s invalid.cubin && ! -e discarded.cubin ]]
+rm invalid.cubin
 if BUILD_PATH_PREFIX_MAP="/virtual=$PWD/source tree" ptxas --options-file=invalid.optf 2>wrapper.err; then
   nixErrorLog "expected an error for a NUL in an options file"
   exit 1
 fi
-grep -F 'a CUDA options file contains a NUL byte' wrapper.err
-[[ ! -e invalid.cubin ]]
+grep -F 'a CUDA options file contains an interior NUL byte' wrapper.err
+[[ ! -e invalid.cubin && ! -e discarded.cubin ]]
 
 # The hidden option embeds its operand verbatim in .nv.host. Use the same PTX
 # as the payload and the source, so a mistaken rewrite of either is observable.

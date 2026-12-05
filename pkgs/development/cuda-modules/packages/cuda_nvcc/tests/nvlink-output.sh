@@ -18,6 +18,9 @@ linkControl() {
   fi
 }
 linkControl a -o a
+# C producers may include a terminating NUL or a zero-filled tail.
+printf '%s\0\0' '-o terminated.cubin' > terminated.optf
+linkControl terminated.cubin -optf terminated.optf
 link b -o=b
 link c --output-file c
 link d --output-file=d

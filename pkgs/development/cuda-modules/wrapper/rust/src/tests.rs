@@ -18,6 +18,11 @@ fn nvidia_option_quoting_preserves_raw_path_bytes() {
             b"a\x0bb\x0cc"
         ]
     );
+    assert_eq!(
+        options_file_words(b"-o a\0\0").unwrap(),
+        [b"-o".as_slice(), b"a"]
+    );
+    assert!(options_file_words(b"\0").unwrap().is_empty());
     assert!(options_file_words(b"-o a\0ignored\nb").is_err());
 }
 

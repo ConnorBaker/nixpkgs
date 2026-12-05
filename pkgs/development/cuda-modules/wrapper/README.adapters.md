@@ -45,9 +45,14 @@ edge can disappear. Double quotes can preserve edge blanks. For example,
 `-o A\  ` before a newline selects `A`, while `-o "A "` selects a name
 ending in a space. Rewritten files encode trailing backslashes outside the
 closing double quote. A literal double quote in a rewritten word requires an
-immediately preceding backslash. The adapter rejects inspected options files
-containing NUL because vendor readers can
-discard the remainder of a physical line. In `NVCC_PREPEND_FLAGS` and
+immediately preceding backslash. Options files can end in NUL padding. A NUL
+followed by any non-NUL byte is rejected during inspection. CUDA readers
+can resume within the same physical line after an interior NUL. For example,
+in a CUDA 13.5.37 file containing `-optf A`, NUL, a run of `x` bytes, and
+`\nB\n`, nvlink and ptxas requested `AB` with 990 copies of `x`, `A` with
+991 and `Ax` with 992. Trailing NUL padding produced the same linked and
+assembled bytes as unpadded input in tests of CUDA 11.0, 11.8, 12.6, 13.4,
+and 13.5. In `NVCC_PREPEND_FLAGS` and
 `NVCC_APPEND_FLAGS`, nvcc separates words at unquoted spaces and tabs and
 retains the original quotes and backslashes.
 

@@ -15,8 +15,11 @@ use tool_wrapper::response::{self, Group, IncludeField, Limits, Syntax, option_g
 pub use tool_wrapper::response::{OptionArg, OptionKind as Kind};
 
 pub(crate) fn options_file_words(text: &[u8]) -> io::Result<Arguments> {
-    if text.contains(&0) {
-        return Err(io::Error::other("a CUDA options file contains a NUL byte"));
+    let (text, padding) = text.split_at(memchr::memchr(0, text).unwrap_or(text.len()));
+    if padding.iter().any(|&byte| byte != 0) {
+        return Err(io::Error::other(
+            "a CUDA options file contains an interior NUL byte",
+        ));
     }
     let incomplete = || io::Error::other("an options file ends in a backslash or a quotation");
     let mut words = Vec::new();
