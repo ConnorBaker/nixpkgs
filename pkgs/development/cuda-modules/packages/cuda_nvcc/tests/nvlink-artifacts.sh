@@ -10,6 +10,16 @@ objcopy --dump-section .note.nv.tkinfo=scrubbed --dump-section .other=other scru
 sed "s/$hash/$(printf 'e%.0s' {1..32})/" note > expected
 cmp scrubbed expected
 cmp other note
+# A close error after a successful edit fails the wrapper and leaves the named output in place.
+# Trace only the wrapper and find the edited descriptor's close on this architecture.
+FAKE=write FAKE_CONTENTS=note.o strace -qq -y -o calls -e trace=close ./nvlink -o close.o
+closeCall=$(awk '/^close\(/ { n++ } /\/close\.o>\)/ { print n }' calls)
+mv close.o expected-close.o
+expect "$(FAKE=write FAKE_CONTENTS=note.o status strace -qq -y -o calls -e trace=close \
+  -e inject="close:error=EIO:when=$closeCall" ./nvlink -o close.o 2>stderr.txt)" 1 "nvlink wrapper's close error"
+grep -E 'close\.o>\) += -1 EIO .*INJECTED' calls
+grep -F 'nvlink wrapper: error: "close.o": output close failed' stderr.txt
+cmp close.o expected-close.o
 # With many sections, the number of sections and the index of the section names are in the first section header.
 python3 -P "$extendedElf" note.o extended.o
 readelf --file-header extended.o | grep -F 'Number of section headers:         0 ('

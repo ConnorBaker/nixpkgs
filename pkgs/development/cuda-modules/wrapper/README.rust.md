@@ -66,8 +66,12 @@ invocation before the adapter starts the requested vendor command.
 
 For a named output, nvlink and nvprune edit the file only after the producer succeeds.
 The command-line adapter propagates the producer's exit code or terminating signal. A
-launch failure gives status 127. An edit or cleanup failure gives status 1 and the
-diagnostic includes the cleanup result when removal also failed.
+launch failure gives status 127. If the editor fails, the wrapper returns status 1
+and reports whether it removed the output. It checks the output's identity while
+its descriptor is still open. Keep the output path and its parent directories
+stable until the wrapper exits. If the edit succeeds and closing the descriptor
+reports an I/O error, the wrapper returns status 1 and leaves the output in place.
+Its contents may be incomplete.
 
 The adapter crate requires Rust 1.98 for `slice::subslice_range`. The
 `tool-wrapper` package runs the generic library tests separately.
