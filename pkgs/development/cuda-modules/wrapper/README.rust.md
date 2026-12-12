@@ -58,6 +58,12 @@ with the vendor executable or supervise it and edit its output. The
 [wrapper README](./README.md) describes the process protocol. Nix enables the
 feature when it builds the six bundled adapters as static musl executables.
 
+[Option grouping](./rust/src/arguments.rs) preserves errors from the CUDA
+classifier. A missing required operand becomes `InvalidInput` at the syntax
+boundary. The diagnostic quotes the original option as a Unix byte string.
+A separate empty argument and an empty value after `=` both count as
+operands. The response walker calls the classifier only on nonempty lists.
+
 An operand probe deliberately passes invalid arguments. A nonzero exit can therefore
 provide a valid answer about the option's arity. The adapter uses the diagnostic only
 when supervision completed and the wrapper restored its signal state. A terminating

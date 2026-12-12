@@ -43,7 +43,10 @@ echo kept > kept
 FAKE=exit FAKE_STATUS=0 expectFailure '"kept": producer output is absent or unchanged' ./nvlink -o kept
 expect "$(cat kept)" kept "an output nvlink didn't write"
 rm log
-FAKE=exit FAKE_STATUS=0 expectFailure "-o is missing its value" ./nvlink -o
+FAKE=exit FAKE_STATUS=0 expectFailure '"-o" is missing its value' ./nvlink -o
+printf '%s' '-o' > operand.optf
+FAKE=exit FAKE_STATUS=0 expectFailure 'response file "operand.optf": "-o" is missing its value' \
+  ./nvlink -optf operand.optf
 printf '%s' '-o "unterminated' > unterminated.optf
 FAKE=exit FAKE_STATUS=0 expectFailure 'response file "unterminated.optf": an options file ends in a backslash or a quotation' \
   ./nvlink -optf unterminated.optf

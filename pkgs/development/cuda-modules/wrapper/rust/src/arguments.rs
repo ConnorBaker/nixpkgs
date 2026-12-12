@@ -94,7 +94,16 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
     const STAGED_NAME: &'static CStr = c"cuda-options";
 
     fn next<'a>(&self, words: &'a [Argument]) -> io::Result<Group<'a, Self::Word<'a>>> {
-        option_group(words, &self.classify)
+        option_group(words, &self.classify).map_err(|error| match error {
+            response::OptionError::Classify(error) => error,
+            response::OptionError::Empty => {
+                io::Error::new(io::ErrorKind::InvalidInput, "expected an option")
+            }
+            response::OptionError::MissingValue(name) => io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{:?} is missing its value", OsStr::from_bytes(name)),
+            ),
+        })
     }
 
     fn next_file(
