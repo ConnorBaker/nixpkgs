@@ -154,6 +154,7 @@ pub(crate) fn visit_options_until(
     visit: impl FnMut(OptionArg<'_>) -> ControlFlow<()>,
 ) -> io::Result<ControlFlow<()>> {
     response::visit_until(args, Options { classify }, Limits::default(), visit)
+        .map_err(response::Error::into_io_error)
 }
 
 pub fn last_output(args: &[Argument], free_form_operands: &[&[u8]]) -> io::Result<Option<PathBuf>> {
@@ -205,6 +206,7 @@ pub(crate) fn rewrite_options_until(
         Limits::default(),
         |arg, files| rewrite(&arg, files),
     )
+    .map_err(response::Error::into_io_error)
 }
 
 #[test]
