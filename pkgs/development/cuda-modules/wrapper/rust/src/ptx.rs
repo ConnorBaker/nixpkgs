@@ -117,7 +117,9 @@ pub fn rewritten_input(
     paths: &PathPrefixMap,
     normalize_timestamp: bool,
 ) -> io::Result<Option<Vec<u8>>> {
-    files.stage_rewrite(c"cuda-ptx-input", OsStr::from_bytes(path), |contents| {
-        normalize_source_info(contents, paths, normalize_timestamp)
-    })
+    files
+        .stage_rewrite(c"cuda-ptx-input", OsStr::from_bytes(path), |contents| {
+            normalize_source_info(contents, paths, normalize_timestamp)
+        })
+        .map_err(crate::files::RewriteError::into_io_error)
 }
