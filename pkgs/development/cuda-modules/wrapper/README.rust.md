@@ -64,6 +64,13 @@ boundary. The diagnostic quotes the original option as a Unix byte string.
 A separate empty argument and an empty value after `=` both count as
 operands. The response walker calls the classifier only on nonempty lists.
 
+When [ptxas](./rust/src/adapters/ptxas.rs) reserves a descriptor for
+standard input, the library distinguishes creation and duplication
+failures. The launcher keeps the original I/O cause of the first input
+failure. A later informational option can still suppress input processing.
+After a successful reservation the wrapper reads and fills it only if
+the rewrite completes.
+
 An operand probe deliberately passes invalid arguments. A nonzero exit can therefore
 provide a valid answer about the option's arity. The adapter uses the diagnostic only
 when supervision completed and the wrapper restored its signal state. A terminating

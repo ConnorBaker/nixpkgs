@@ -48,10 +48,13 @@ pub fn ptxas(tool: Tool) -> io::Result<i32> {
             } else if arg.value == b"-" && stdin.is_none() {
                 // The wrapper consumes stdin once. Any later '-' is left for
                 // the vendor to read EOF from the original descriptor.
-                files.reserve(c"cuda-ptx-stdin").map(|(path, file)| {
-                    stdin = Some(file);
-                    Some(path)
-                })
+                files
+                    .reserve(c"cuda-ptx-stdin")
+                    .map_err(|failure| failure.source)
+                    .map(|(path, file)| {
+                        stdin = Some(file);
+                        Some(path)
+                    })
             } else if !arg.value.starts_with(b"-") {
                 rewritten_input(files, arg.value, &paths, timestamps)
             } else {
