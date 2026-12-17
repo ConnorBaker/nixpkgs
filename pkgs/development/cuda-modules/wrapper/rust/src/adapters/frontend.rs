@@ -28,8 +28,7 @@ pub fn frontend(tool: Tool) -> io::Result<i32> {
                 .map_or(Edit::Keep, Edit::Replace))
         },
     )?;
-    let tool = tool.with_prepared_args(rewritten);
-    let mut command = tool.command(&tool.args);
+    let mut command = tool.command_prepared(rewritten);
     // cicc uses PWD for debug and LTO metadata when it names the current directory.
     if tool.name() == "cicc"
         && let Some(path) = mapped_working_directory(&paths)

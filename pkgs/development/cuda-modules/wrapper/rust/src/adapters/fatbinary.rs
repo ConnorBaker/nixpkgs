@@ -59,5 +59,5 @@ pub fn fatbinary(tool: Tool) -> io::Result<i32> {
             Ok(replacement.map_or(Edit::Keep, Edit::Replace))
         },
     )?;
-    Ok(tool.with_prepared_args(rewritten).forward())
+    Ok(tool.exec(tool.command_prepared(rewritten)))
 }

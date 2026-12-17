@@ -80,5 +80,5 @@ pub fn ptxas(tool: Tool) -> io::Result<i32> {
         let mapped = normalize_source_info(&input, &paths, timestamps)?;
         file.write_all_at(mapped.as_deref().unwrap_or(&input), 0)?;
     }
-    Ok(tool.with_prepared_args(rewritten).forward())
+    Ok(tool.exec(tool.command_prepared(rewritten)))
 }
