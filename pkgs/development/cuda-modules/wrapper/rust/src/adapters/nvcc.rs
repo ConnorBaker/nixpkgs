@@ -1,5 +1,5 @@
 use crate::{
-    arguments::{Argument, Arguments, Kind, Operands, operand_file, visit_options_until},
+    arguments::{Argument, Arguments, Kind, Operands, operand_file, visit_options},
     files::{GeneratedFile, anonymous_file},
     path_prefix_map::PathPrefixMap,
     process::Tool,
@@ -122,7 +122,7 @@ impl Compilation {
         };
         let mut explicit_language = false;
         let classify = |name: &[u8], next: Option<&[u8]>| classify(operands, name, next);
-        let inspected = visit_options_until(args, classify, |arg| {
+        let inspected = visit_options(args, classify, |arg| {
             let name = bare_option(arg.name);
             if PASS_THROUGH.contains(&name) {
                 return Break(());

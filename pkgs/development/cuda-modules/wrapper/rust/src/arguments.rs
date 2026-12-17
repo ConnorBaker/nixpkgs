@@ -11,7 +11,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 pub use tool_wrapper::process::{Argument, Arguments};
 use tool_wrapper::quoting::push_double_quoted;
-use tool_wrapper::response::{self, Group, IncludeField, Limits, Syntax, option_group};
+use tool_wrapper::response::{self, Edit, Group, IncludeField, Limits, Syntax, option_group};
 pub use tool_wrapper::response::{OptionArg, OptionKind as Kind};
 
 pub(crate) fn options_file_words(text: &[u8]) -> io::Result<Arguments> {
@@ -157,19 +157,19 @@ impl<F: Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>> Syntax for Options<F> {
     }
 }
 
-pub(crate) fn visit_options_until(
+pub(crate) fn visit_options(
     args: &[Argument],
     classify: impl Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>,
     visit: impl FnMut(OptionArg<'_>) -> ControlFlow<()>,
 ) -> io::Result<ControlFlow<()>> {
-    response::visit_until(args, Options { classify }, Limits::default(), visit)
+    response::visit(args, Options { classify }, Limits::default(), visit)
         .map_err(response::Error::into_io_error)
 }
 
 pub fn last_output(args: &[Argument], free_form_operands: &[&[u8]]) -> io::Result<Option<PathBuf>> {
     let is_output = |name: &[u8]| matches!(name, b"-o" | b"--output-file");
     let mut output = None;
-    let query = visit_options_until(
+    let query = visit_options(
         args,
         |name, _| {
             Ok(classify(name, |name| {
@@ -189,27 +189,12 @@ pub fn last_output(args: &[Argument], free_form_operands: &[&[u8]]) -> io::Resul
     Ok(if query.is_break() { None } else { output })
 }
 
-pub fn rewrite_options(
-    args: &[Argument],
-    classify: impl Fn(&[u8]) -> Kind,
-    mut rewrite: impl FnMut(&OptionArg<'_>, &mut InputFiles) -> io::Result<Option<Argument>>,
-) -> io::Result<Option<PreparedArgs>> {
-    rewrite_options_until(
-        args,
-        |name, _| Ok(classify(name)),
-        |arg, files| rewrite(arg, files).map(ControlFlow::Continue),
-    )
-}
-
-pub(crate) fn rewrite_options_until(
+pub(crate) fn rewrite_options(
     args: &[Argument],
     classify: impl Fn(&[u8], Option<&[u8]>) -> io::Result<Kind>,
-    mut rewrite: impl FnMut(
-        &OptionArg<'_>,
-        &mut InputFiles,
-    ) -> io::Result<ControlFlow<(), Option<Argument>>>,
+    mut rewrite: impl FnMut(&OptionArg<'_>, &mut InputFiles) -> io::Result<Edit>,
 ) -> io::Result<Option<PreparedArgs>> {
-    response::rewrite_until(
+    response::rewrite(
         args,
         Options { classify },
         Limits::default(),

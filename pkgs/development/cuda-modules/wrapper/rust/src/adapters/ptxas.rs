@@ -1,11 +1,10 @@
 use std::fs;
 use std::io::{self, Read};
-use std::ops::ControlFlow::{Break, Continue};
 use std::os::unix::fs::FileExt;
-use tool_wrapper::process::Tool;
+use tool_wrapper::{process::Tool, response::Edit};
 
 use crate::{
-    arguments::{Kind, Operands, informational, operand_file, rewrite_options_until},
+    arguments::{Kind, Operands, informational, operand_file, rewrite_options},
     path_prefix_map::PathPrefixMap,
     ptx::{normalize_source_info, rewritten_input},
 };
@@ -28,7 +27,7 @@ pub fn ptxas(tool: Tool) -> io::Result<i32> {
     let operands = Operands::new(&tool, &table);
     let mut stdin = None;
     let mut input_error = None;
-    let rewritten = rewrite_options_until(
+    let rewritten = rewrite_options(
         &tool.args,
         |name, next| operands.classify(name, next),
         |arg, files| {
@@ -39,7 +38,7 @@ pub fn ptxas(tool: Tool) -> io::Result<i32> {
                 )
             {
                 input_error = None;
-                return Ok(Break(()));
+                return Ok(Edit::Stop);
             }
             let replacement = if matches!(arg.name, b"-ias" | b"--input-as-string") {
                 normalize_source_info(arg.value, &paths, timestamps)
@@ -61,11 +60,11 @@ pub fn ptxas(tool: Tool) -> io::Result<i32> {
                 Ok(None)
             };
             match replacement {
-                Ok(replacement) => Ok(Continue(replacement)),
+                Ok(replacement) => Ok(replacement.map_or(Edit::Keep, Edit::Replace)),
                 Err(error) => {
                     // A later informational flag can make all input edits irrelevant.
                     input_error.get_or_insert(error);
-                    Ok(Continue(None))
+                    Ok(Edit::Keep)
                 }
             }
         },

@@ -1,4 +1,4 @@
-use tool_wrapper::process::Tool;
+use tool_wrapper::{process::Tool, response::Edit};
 #[rustfmt::skip]
 const OPERANDS: &[&[u8]] = &[
     b"-ident", b"--ident", b"-image3", b"--image3", b"-image2", b"--image2", b"-create", b"--create",
@@ -47,13 +47,16 @@ pub fn fatbinary(tool: Tool) -> io::Result<i32> {
     }
     let rewritten = rewrite_options(
         &tool.args,
-        |name| classify(name, |name| OPERANDS.contains(&name)),
-        |arg, files| match arg.name {
-            b"-ident" | b"--ident" => Ok(changed_path(&paths, arg.value)),
-            b"-image2" | b"--image2" | b"-image3" | b"--image3" => {
-                remap_image(arg.value, &paths, files)
-            }
-            _ => Ok(None),
+        |name, _| Ok(classify(name, |name| OPERANDS.contains(&name))),
+        |arg, files| {
+            let replacement = match arg.name {
+                b"-ident" | b"--ident" => changed_path(&paths, arg.value),
+                b"-image2" | b"--image2" | b"-image3" | b"--image3" => {
+                    remap_image(arg.value, &paths, files)?
+                }
+                _ => None,
+            };
+            Ok(replacement.map_or(Edit::Keep, Edit::Replace))
         },
     )?;
     Ok(tool.with_prepared_args(rewritten).forward())
